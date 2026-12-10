@@ -25,15 +25,32 @@ requires-python = ">=3.11,<3.12"
 
 # ── Dépendances de PRODUCTION ─────────────────────────────────────────────
 # Ce dont l'API a besoin pour fonctionner. Ce sont les seules qui iront dans
-# l'image Docker. Vide pour l'instant : elles arriveront à l'étape 2.
-dependencies = []
+# l'image Docker.
+#   - xgboost : charge et exécute le modèle, enregistré au format natif ;
+#   - pandas  : reconstruit les colonnes catégorielles attendues par le modèle ;
+#   - numpy   : calcul numérique sous-jacent.
+# Versions identiques au Projet 6 : c'est avec elles que la non-régression est
+# prouvée. Les changer impose de relancer ce contrôle.
+dependencies = [
+    "numpy==2.4.6",
+    "pandas==2.3.3",
+    "xgboost==3.2.0",
+]
 
 # ── Dépendances de DÉVELOPPEMENT ──────────────────────────────────────────
 # Ce qui sert à construire, tester et analyser le projet, mais jamais à le faire
-# tourner en production (tests, notebooks, tableau de bord…). Ajoutées avec
-# `uv add --dev ...`, et exclues de l'image Docker avec `uv sync --no-dev`.
+# tourner en production. Ajoutées avec `uv add --dev ...`, et exclues de l'image
+# Docker avec `uv sync --no-dev`.
+#   - mlflow, cloudpickle, scikit-learn : servent UNE fois, à ouvrir le modèle
+#     enregistré au registre MLflow du Projet 6 pour l'exporter au format natif
+#     (scripts/exporter_modele.py). Versions EXACTES imposées par le fichier
+#     cloudpickle d'origine, qui ne s'ouvre qu'avec elles.
 [dependency-groups]
-dev = []
+dev = [
+    "cloudpickle==3.1.2",
+    "mlflow==3.15.1",
+    "scikit-learn==1.9.0",
+]
 
 # Ce projet n'est pas une bibliothèque destinée à être installée ailleurs :
 # `package = false` évite à uv de tenter de le construire comme un paquet
