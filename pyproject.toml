@@ -1,0 +1,43 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  Projet 8 — Déploiement et monitoring du modèle de scoring crédit
+#
+#  Ce fichier DÉCLARE les dépendances du projet (des contraintes : « pandas>=2.2 »).
+#  Le fichier uv.lock, généré automatiquement, FIGE les versions exactes retenues
+#  (« pandas==2.3.3 » + empreinte). `uv sync` installe ce qui est écrit dans uv.lock,
+#  et rien d'autre : c'est ce qui rend l'environnement reproductible, sur cette
+#  machine, dans le pipeline CI/CD et dans l'image Docker.
+#
+#  Les dépendances sont ajoutées une par une, au moment où la décision qui les
+#  justifie est prise (`uv add ...`) : chaque ligne de ce fichier correspond à un
+#  choix documenté.
+# ═══════════════════════════════════════════════════════════════════════════
+
+[project]
+name = "projet-8-deploiement-scoring"
+version = "0.1.0"
+description = "API de scoring crédit conteneurisée, avec CI/CD et suivi en production"
+
+# Python 3.11 uniquement :
+#   - c'est la version sous laquelle le modèle du Projet 6 a été sérialisé (3.11.16) ;
+#   - elle est compatible avec Streamlit (3.11 à 3.15) et Gradio (3.10 et plus),
+#     d'après leurs documentations d'installation.
+requires-python = ">=3.11,<3.12"
+
+# ── Dépendances de PRODUCTION ─────────────────────────────────────────────
+# Ce dont l'API a besoin pour fonctionner. Ce sont les seules qui iront dans
+# l'image Docker. Vide pour l'instant : elles arriveront à l'étape 2.
+dependencies = []
+
+# ── Dépendances de DÉVELOPPEMENT ──────────────────────────────────────────
+# Ce qui sert à construire, tester et analyser le projet, mais jamais à le faire
+# tourner en production (tests, notebooks, tableau de bord…). Ajoutées avec
+# `uv add --dev ...`, et exclues de l'image Docker avec `uv sync --no-dev`.
+[dependency-groups]
+dev = []
+
+# Ce projet n'est pas une bibliothèque destinée à être installée ailleurs :
+# `package = false` évite à uv de tenter de le construire comme un paquet
+# distribuable. Il se contente de créer l'environnement et d'y installer les
+# dépendances.
+[tool.uv]
+package = false
