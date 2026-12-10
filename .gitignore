@@ -1,0 +1,52 @@
+# ═══════════════════════════════════════════════════════════════
+#  Projet 8 — API de scoring crédit : fichiers exclus du dépôt
+#
+#  Principe : chaque ligne répond à un besoin réel du projet.
+#  On en ajoute une quand un nouvel outil commence à écrire des
+#  fichiers dans le projet, pas avant.
+#
+#  Rappel : ce fichier n'agit que sur les fichiers que git ne suit
+#  PAS encore. Un fichier déjà commité reste suivi : il faut le
+#  retirer avec « git rm --cached <fichier> » (et il reste de toute
+#  façon dans l'historique).
+# ═══════════════════════════════════════════════════════════════
+
+# ── Données ──
+# Journaux de production : les requêtes reçues par l'API contiennent
+# les données des clients (données personnelles, RGPD).
+# Jeu de référence pour l'analyse de dérive : volumineux.
+# Rien de ce dossier ne doit être publié.
+donnees/
+
+# ── Secrets ──
+# Identifiants (plateforme de déploiement, stockage…) : fournis par
+# des variables d'environnement ou par les secrets du pipeline CI/CD,
+# jamais écrits dans le dépôt.
+.env
+
+# ── Environnement Python ──
+# Recréé à l'identique par « uv sync » à partir de uv.lock.
+# uv protège déjà ce dossier (il y dépose son propre .gitignore),
+# mais « python3.11 -m venv » ne le fait pas : cette ligne sert de filet.
+.venv/
+
+# ── Caches Python et tests ──
+# Régénérés automatiquement à chaque exécution.
+__pycache__/
+# Fichiers Python compilés (.pyc, .pyo, .pyd)
+*.py[cod]
+# Cache de pytest
+.pytest_cache/
+# Mesure de couverture des tests (fichier brut et rapport HTML)
+.coverage
+htmlcov/
+
+# ── Jupyter ──
+# Sauvegardes automatiques des notebooks
+.ipynb_checkpoints/
+
+# ── Système et éditeur ──
+# Métadonnées de dossier créées par macOS
+.DS_Store
+# Réglages personnels de l'éditeur
+.vscode/
