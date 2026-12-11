@@ -45,9 +45,12 @@ dependencies = [
 #     enregistré au registre MLflow du Projet 6 pour l'exporter au format natif
 #     (scripts/exporter_modele.py). Versions EXACTES imposées par le fichier
 #     cloudpickle d'origine, qui ne s'ouvre qu'avec elles.
+#   - ipykernel : exécute les notebooks d'analyse (notebooks/) avec l'environnement
+#     du projet, depuis VS Code ou Jupyter.
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
+    "ipykernel>=7.4.0",
     "mlflow==3.15.1",
     "scikit-learn==1.9.0",
 ]
