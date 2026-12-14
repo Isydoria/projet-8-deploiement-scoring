@@ -1,0 +1,3284 @@
+{
+  "description": "Contrat d'entrée de l'API de scoring : règle de chacune des variables attendues par le modèle. Généré par scripts/generer_contrat.py.",
+  "regles_generales": {
+    "cles": "Les clés de toutes les variables sont obligatoires ; toute clé inconnue est refusée.",
+    "valeur_manquante": "null, accepté uniquement si vide_autorise vaut true.",
+    "nan_infinity": "NaN et Infinity sont refusés.",
+    "categorie": "Seules les modalités listées sont acceptées.",
+    "bornes": "gt : strictement supérieur · ge : supérieur ou égal · le : inférieur ou égal."
+  },
+  "variables": {
+    "NAME_CONTRACT_TYPE": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "Cash loans",
+        "Revolving loans"
+      ]
+    },
+    "FLAG_OWN_CAR": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "N",
+        "Y"
+      ]
+    },
+    "FLAG_OWN_REALTY": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "N",
+        "Y"
+      ]
+    },
+    "CNT_CHILDREN": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_INCOME_TOTAL": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "gt": 0,
+      "regles": [
+        "Revenu, montant du crédit, annuité > 0"
+      ]
+    },
+    "AMT_CREDIT": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "gt": 0,
+      "regles": [
+        "Revenu, montant du crédit, annuité > 0"
+      ]
+    },
+    "AMT_ANNUITY": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "gt": 0,
+      "regles": [
+        "Revenu, montant du crédit, annuité > 0"
+      ]
+    },
+    "NAME_TYPE_SUITE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "AUTRE",
+        "Children",
+        "Family",
+        "Other_A",
+        "Other_B",
+        "Spouse, partner",
+        "Unaccompanied"
+      ]
+    },
+    "NAME_INCOME_TYPE": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "AUTRE",
+        "Commercial associate",
+        "Pensioner",
+        "State servant",
+        "Working"
+      ]
+    },
+    "NAME_EDUCATION_TYPE": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "NAME_FAMILY_STATUS": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "Civil marriage",
+        "Married",
+        "Separated",
+        "Single / not married",
+        "Widow"
+      ]
+    },
+    "NAME_HOUSING_TYPE": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "Co-op apartment",
+        "House / apartment",
+        "Municipal apartment",
+        "Office apartment",
+        "Rented apartment",
+        "With parents"
+      ]
+    },
+    "REGION_POPULATION_RELATIVE": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Population relative de la région entre 0 et 1"
+      ]
+    },
+    "DAYS_BIRTH": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": -36525,
+      "le": -6575,
+      "regles": [
+        "Âge entre 18 et 100 ans"
+      ]
+    },
+    "DAYS_EMPLOYED": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "le": 0,
+      "regles": [
+        "Durées de la demande ≤ 0"
+      ]
+    },
+    "DAYS_REGISTRATION": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "le": 0,
+      "regles": [
+        "Durées de la demande ≤ 0"
+      ]
+    },
+    "DAYS_ID_PUBLISH": {
+      "type": "entier",
+      "vide_autorise": false,
+      "le": 0,
+      "regles": [
+        "Durées de la demande ≤ 0"
+      ]
+    },
+    "OWN_CAR_AGE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "FLAG_EMP_PHONE": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_WORK_PHONE": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_CONT_MOBILE": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_PHONE": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_EMAIL": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "OCCUPATION_TYPE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "Accountants",
+        "Cleaning staff",
+        "Cooking staff",
+        "Core staff",
+        "Drivers",
+        "HR staff",
+        "High skill tech staff",
+        "IT staff",
+        "Laborers",
+        "Low-skill Laborers",
+        "Managers",
+        "Medicine staff",
+        "Private service staff",
+        "Realty agents",
+        "Sales staff",
+        "Secretaries",
+        "Security staff",
+        "Waiters/barmen staff"
+      ]
+    },
+    "REGION_RATING_CLIENT_W_CITY": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 1,
+      "le": 3,
+      "regles": [
+        "Note de la région : 1, 2 ou 3"
+      ]
+    },
+    "WEEKDAY_APPR_PROCESS_START": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "FRIDAY",
+        "MONDAY",
+        "SATURDAY",
+        "SUNDAY",
+        "THURSDAY",
+        "TUESDAY",
+        "WEDNESDAY"
+      ]
+    },
+    "HOUR_APPR_PROCESS_START": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 23,
+      "regles": [
+        "Heure de la demande entre 0 et 23"
+      ]
+    },
+    "REG_REGION_NOT_LIVE_REGION": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "REG_REGION_NOT_WORK_REGION": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "REG_CITY_NOT_LIVE_CITY": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "REG_CITY_NOT_WORK_CITY": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "ORGANIZATION_TYPE": {
+      "type": "categorie",
+      "vide_autorise": false,
+      "modalites": [
+        "AUTRE",
+        "Agriculture",
+        "Bank",
+        "Business Entity Type 1",
+        "Business Entity Type 2",
+        "Business Entity Type 3",
+        "Construction",
+        "Electricity",
+        "Emergency",
+        "Government",
+        "Hotel",
+        "Housing",
+        "Industry: type 1",
+        "Industry: type 11",
+        "Industry: type 3",
+        "Industry: type 4",
+        "Industry: type 5",
+        "Industry: type 7",
+        "Industry: type 9",
+        "Insurance",
+        "Kindergarten",
+        "Medicine",
+        "Military",
+        "Other",
+        "Police",
+        "Postal",
+        "Restaurant",
+        "School",
+        "Security",
+        "Security Ministries",
+        "Self-employed",
+        "Services",
+        "Telecom",
+        "Trade: type 2",
+        "Trade: type 3",
+        "Trade: type 6",
+        "Trade: type 7",
+        "Transport: type 2",
+        "Transport: type 3",
+        "Transport: type 4",
+        "University",
+        "XNA"
+      ]
+    },
+    "EXT_SOURCE_1": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Scores externes entre 0 et 1"
+      ]
+    },
+    "EXT_SOURCE_2": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Scores externes entre 0 et 1"
+      ]
+    },
+    "EXT_SOURCE_3": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Scores externes entre 0 et 1"
+      ]
+    },
+    "BASEMENTAREA_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "YEARS_BEGINEXPLUATATION_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "YEARS_BUILD_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "COMMONAREA_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "ENTRANCES_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "FLOORSMAX_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "FLOORSMIN_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "LANDAREA_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "NONLIVINGAPARTMENTS_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "NONLIVINGAREA_AVG": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "FONDKAPREMONT_MODE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "not specified",
+        "org spec account",
+        "reg oper account",
+        "reg oper spec account"
+      ]
+    },
+    "HOUSETYPE_MODE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "block of flats",
+        "specific housing",
+        "terraced house"
+      ]
+    },
+    "TOTALAREA_MODE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Logement (valeurs normalisées) entre 0 et 1"
+      ]
+    },
+    "WALLSMATERIAL_MODE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "Block",
+        "Mixed",
+        "Monolithic",
+        "Others",
+        "Panel",
+        "Stone, brick",
+        "Wooden"
+      ]
+    },
+    "EMERGENCYSTATE_MODE": {
+      "type": "categorie",
+      "vide_autorise": true,
+      "modalites": [
+        "No",
+        "Yes"
+      ]
+    },
+    "OBS_30_CNT_SOCIAL_CIRCLE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "DEF_30_CNT_SOCIAL_CIRCLE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "DAYS_LAST_PHONE_CHANGE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "le": 0,
+      "regles": [
+        "Durées de la demande ≤ 0"
+      ]
+    },
+    "FLAG_DOCUMENT_2": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_3": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_5": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_6": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_8": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_9": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_11": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_13": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_14": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_15": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_16": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_17": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_18": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "FLAG_DOCUMENT_21": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Indicateurs 0 ou 1"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_HOUR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_DAY": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_WEEK": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_MON": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_QRT": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "AMT_REQ_CREDIT_BUREAU_YEAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Comptages de la demande ≥ 0"
+      ]
+    },
+    "CNT_ADULTES": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 1,
+      "regles": [
+        "Au moins un adulte dans le foyer"
+      ]
+    },
+    "BUR_DAYS_CREDIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CREDIT_DAY_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CREDIT_DAY_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_DAYS_CREDIT_ENDDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_ENDDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_ENDDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_ENDDATE_FACT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_ENDDATE_FACT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_ENDDATE_FACT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_MAX_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_CREDIT_MAX_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_MAX_OVERDUE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CNT_CREDIT_PROLONG_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_CNT_CREDIT_PROLONG_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_AMT_CREDIT_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_CREDIT_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_AMT_CREDIT_SUM_DEBT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_CREDIT_SUM_DEBT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_DEBT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_DEBT_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_AMT_CREDIT_SUM_LIMIT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_CREDIT_SUM_LIMIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_LIMIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_LIMIT_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_AMT_CREDIT_SUM_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_CREDIT_SUM_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_OVERDUE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_CREDIT_SUM_OVERDUE_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_DAYS_CREDIT_UPDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_UPDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_DAYS_CREDIT_UPDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_ANNUITY_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "BUR_AMT_ANNUITY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_ANNUITY_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_ANNUITY_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_AMT_ANNUITY_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_BB_MOIS_NB_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_BB_MOIS_NB_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_BB_MOIS_NB_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_BB_MOIS_PLUS_RECENT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_BB_MOIS_PLUS_RECENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_BB_MOIS_PLUS_RECENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_BB_DPD_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MOYEN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MOYEN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MOIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MOIS_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_MOIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_JAMAIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_DPD_JAMAIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_BB_PART_0_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_0_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_1_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_1_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_2_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_2_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_3_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_3_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_4_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_4_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_5_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_5_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_C_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_C_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_X_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_BB_PART_X_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_DAYS_CREDIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_CREDIT_DAY_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_CREDIT_DAY_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_ENDDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_ENDDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_ENDDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_MAX_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_MAX_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_MAX_OVERDUE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_MAX_OVERDUE_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_CNT_CREDIT_PROLONG_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_CNT_CREDIT_PROLONG_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_DEBT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_DEBT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_LIMIT_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_LIMIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_LIMIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_LIMIT_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_CREDIT_SUM_OVERDUE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_UPDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_UPDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_DAYS_CREDIT_UPDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_ANNUITY_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_ANNUITY_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_AMT_ANNUITY_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_MOIS_NB_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_MOIS_NB_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_MOIS_NB_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_MOIS_PLUS_RECENT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_BB_MOIS_PLUS_RECENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_BB_MOIS_PLUS_RECENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_ACTIF_BB_DPD_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MOYEN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MOYEN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MOIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MOIS_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_MOIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_JAMAIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_DPD_JAMAIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_0_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_0_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_1_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_1_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_2_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_2_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_3_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_3_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_4_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_4_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_5_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_5_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_C_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_C_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_X_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_ACTIF_BB_PART_X_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_DAYS_CREDIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_CREDIT_DAY_OVERDUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_CREDIT_DAY_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_ENDDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_ENDDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_ENDDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_MAX_OVERDUE_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_CLOS_CNT_CREDIT_PROLONG_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_CLOS_CNT_CREDIT_PROLONG_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_DEBT_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_DEBT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_DEBT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_DEBT_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_LIMIT_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_LIMIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_LIMIT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_LIMIT_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_LIMIT_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_CLOS_AMT_CREDIT_SUM_OVERDUE_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_UPDATE_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_UPDATE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_DAYS_CREDIT_UPDATE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_ANNUITY_SUM": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_ANNUITY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_ANNUITY_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_ANNUITY_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_AMT_ANNUITY_VAR": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : variances ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_MOIS_NB_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_MOIS_PLUS_RECENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_BB_MOIS_PLUS_RECENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_CLOS_BB_DPD_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MOYEN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MOYEN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MOIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MOIS_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_MOIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_JAMAIS_SUM": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_DPD_JAMAIS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "BUR_CLOS_BB_PART_0_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_0_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_1_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_1_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_2_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_2_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_3_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_3_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_4_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_4_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_5_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_5_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_C_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_C_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_X_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_CLOS_BB_PART_X_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_NB_CREDITS": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_NB_MAUVAISES": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "BUR_PART_ACTIVE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_PART_BAD_DEBT": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_PART_SOLD": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "BUR_TYPE_AUTRES": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_CAR_LOAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_CONSUMER_CREDIT": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_CREDIT_CARD": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_LOAN_FOR_BUSINESS_DEVELOPMENT": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_MICROLOAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "BUR_TYPE_MORTGAGE": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_MIN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_MAX_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_COUNT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_MONTHS_BALANCE_COUNT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_CNT_INSTALMENT_MIN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_CNT_INSTALMENT_MIN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_CNT_INSTALMENT_FUTURE_MIN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_CNT_INSTALMENT_FUTURE_MIN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_CNT_INSTALMENT_FUTURE_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_CNT_INSTALMENT_FUTURE_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_DEF_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_SK_DPD_DEF_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "POS_PART_ACTIVE_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_ACTIVE_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_APPROVED_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_APPROVED_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_COMPLETED_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_COMPLETED_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_RETURNED_TO_THE_STORE_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_RETURNED_TO_THE_STORE_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_SIGNED_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_SIGNED_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_AUTRE_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_PART_AUTRE_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "POS_RECHELONNEMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_RECHELONNEMENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "POS_NB_CREDITS": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "INST_RETARD_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_RETARD_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_RETARD_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_RETARD_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_AVANCE_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_AVANCE_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DEFICIT_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DEFICIT_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DEFICIT_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DEFICIT_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "INST_SURPLUS_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_SURPLUS_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_SURPLUS_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_SURPLUS_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "INST_EN_RETARD_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_EN_RETARD_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_IMPAYEE_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_IMPAYEE_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "INST_AMT_INSTALMENT_SUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_AMT_INSTALMENT_SUM_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_AMT_INSTALMENT_SUM_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "INST_AMT_INSTALMENT_MEAN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_AMT_INSTALMENT_MEAN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DAYS_INSTALMENT_MIN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DAYS_INSTALMENT_MIN_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DAYS_INSTALMENT_MIN_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DAYS_INSTALMENT_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_DAYS_INSTALMENT_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_NUM_INSTALMENT_NUMBER_MAX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_NUM_INSTALMENT_NUMBER_MAX_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_NUM_INSTALMENT_VERSION_NUNIQUE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_NUM_INSTALMENT_VERSION_NUNIQUE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_TAUX_REMBOURSEMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_TAUX_REMBOURSEMENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "INST_NB_CREDITS": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_MONTHS_BALANCE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_MONTHS_BALANCE_COUNT": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_AMT_BALANCE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_AMT_BALANCE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_AMT_CREDIT_LIMIT_ACTUAL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_AMT_CREDIT_LIMIT_ACTUAL_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_TAUX_UTILISATION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_TAUX_UTILISATION_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_AMT_DRAWINGS_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "CC_AMT_DRAWINGS_CURRENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_AMT_DRAWINGS_CURRENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_CNT_DRAWINGS_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_CNT_DRAWINGS_CURRENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_AMT_PAYMENT_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "CC_AMT_PAYMENT_CURRENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_PAIE_MINIMUM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "CC_CNT_INSTALMENT_MATURE_CUM_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_SK_DPD_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "CC_SK_DPD_DEF_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : jours de retard (DPD) ≥ 0"
+      ]
+    },
+    "CC_AMT_DRAWINGS_ATM_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "CC_AMT_DRAWINGS_POS_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "CC_AMT_DRAWINGS_OTHER_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "CC_CNT_DRAWINGS_ATM_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_CNT_DRAWINGS_OTHER_CURRENT_SUM": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "CC_PART_ACTIVE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "CC_PART_SIGNED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "CC_PART_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Historique : parts entre 0 et 1"
+      ]
+    },
+    "CC_NB_CARTES": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "PREV_AMT_ANNUITY_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "PREV_AMT_ANNUITY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_ANNUITY_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_APPLICATION_SUM": {
+      "type": "decimal",
+      "vide_autorise": false
+    },
+    "PREV_AMT_APPLICATION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_APPLICATION_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_GOODS_PRICE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_DOWN_PAYMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_AMT_DOWN_PAYMENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_RATE_DOWN_PAYMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_RATE_DOWN_PAYMENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CNT_PAYMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "PREV_CNT_PAYMENT_MAX": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "PREV_DAYS_DECISION_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_DECISION_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_DECISION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_TAUX_ACCORD_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_TAUX_ACCORD_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_HOUR_APPR_PROCESS_START_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NFLAG_LAST_APPL_IN_DAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NFLAG_INSURED_ON_APPROVAL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_FIRST_DUE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_LAST_DUE_1ST_VERSION_MIN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_LAST_DUE_1ST_VERSION_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_DAYS_LAST_DUE_MAX": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_TYPE_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_TYPE_CONSUMER_LOANS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_TYPE_REVOLVING_LOANS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_FRIDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_MONDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_SATURDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_SUNDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_THURSDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_TUESDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_WEEKDAY_APPR_PROCESS_START_WEDNESDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_FLAG_LAST_APPL_PER_CONTRACT_N_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_BUILDING_A_HOUSE_OR_AN_ANNEX_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_BUYING_A_NEW_CAR_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_BUYING_A_USED_CAR_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_CAR_REPAIRS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_EDUCATION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_EVERYDAY_EXPENSES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_FURNITURE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_JOURNEY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_MEDICINE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_OTHER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_PAYMENTS_ON_OTHER_LOANS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_PURCHASE_OF_ELECTRONIC_EQUIPMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_REPAIRS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_URGENT_NEEDS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_WEDDING_GIFT_HOLIDAY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_XAP_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CASH_LOAN_PURPOSE_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_STATUS_APPROVED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_STATUS_CANCELED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_STATUS_REFUSED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CONTRACT_STATUS_UNUSED_OFFER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PAYMENT_TYPE_CASH_THROUGH_THE_BANK_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PAYMENT_TYPE_CASHLESS_FROM_THE_ACCOUNT_OF_THE_EMPLOYER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PAYMENT_TYPE_NON_CASH_FROM_YOUR_ACCOUNT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_HC_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_LIMIT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_SCO_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_SCOFR_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_SYSTEM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_VERIF_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_XAP_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CODE_REJECT_REASON_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_CHILDREN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_FAMILY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_GROUP_OF_PEOPLE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_OTHER_A_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_OTHER_B_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_SPOUSE_PARTNER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_TYPE_SUITE_UNACCOMPANIED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CLIENT_TYPE_NEW_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CLIENT_TYPE_REFRESHED_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CLIENT_TYPE_REPEATER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_CLIENT_TYPE_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_AUDIO_VIDEO_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_AUTO_ACCESSORIES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_CLOTHING_AND_ACCESSORIES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_COMPUTERS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_CONSTRUCTION_MATERIALS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_CONSUMER_ELECTRONICS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_FURNITURE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_GARDENING_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_HOMEWARES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_JEWELRY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_MEDICAL_SUPPLIES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_MEDICINE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_MOBILE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_OFFICE_APPLIANCES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_OTHER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_PHOTO_CINEMA_EQUIPMENT_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_SPORT_AND_LEISURE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_TOURISM_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_GOODS_CATEGORY_VEHICLES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PORTFOLIO_CARDS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PORTFOLIO_CASH_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PORTFOLIO_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PRODUCT_TYPE_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PRODUCT_TYPE_WALK_IN_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_PRODUCT_TYPE_X_SELL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_AP_CASH_LOAN__MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_CHANNEL_OF_CORPORATE_SALES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_CONTACT_CENTER_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_COUNTRY_WIDE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_CREDIT_AND_CASH_OFFICES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_REGIONAL_LOCAL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_CHANNEL_TYPE_STONE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_AUTRE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_AUTO_TECHNOLOGY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_CLOTHING_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_CONNECTIVITY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_CONSTRUCTION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_CONSUMER_ELECTRONICS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_FURNITURE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_INDUSTRY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_JEWELRY_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_MLM_PARTNERS_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_SELLER_INDUSTRY_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_YIELD_GROUP_XNA_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_YIELD_GROUP_HIGH_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_YIELD_GROUP_LOW_ACTION_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_YIELD_GROUP_LOW_NORMAL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NAME_YIELD_GROUP_MIDDLE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CARD_STREET_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CARD_X_SELL_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_STREET_HIGH_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_STREET_LOW_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_STREET_MIDDLE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_X_SELL_HIGH_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_X_SELL_LOW_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_CASH_X_SELL_MIDDLE_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_HOUSEHOLD_WITH_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_HOUSEHOLD_WITHOUT_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_INDUSTRY_WITH_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_INDUSTRY_WITHOUT_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_MOBILE_WITH_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_MOBILE_WITHOUT_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_OTHER_WITH_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_PRODUCT_COMBINATION_POS_OTHERS_WITHOUT_INTEREST_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true
+    },
+    "PREV_NB_DEMANDES": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "ge": 0,
+      "regles": [
+        "Historique : nombres et comptages ≥ 0"
+      ]
+    },
+    "RATIO_CREDIT_REVENU": {
+      "type": "decimal",
+      "vide_autorise": false,
+      "gt": 0,
+      "regles": [
+        "Ratios de la demande > 0"
+      ]
+    },
+    "RATIO_ANNUITE_REVENU": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "gt": 0,
+      "regles": [
+        "Ratios de la demande > 0"
+      ]
+    },
+    "DUREE_CREDIT": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "gt": 0,
+      "regles": [
+        "Ratios de la demande > 0"
+      ]
+    },
+    "CREDIT_SUR_BIEN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "gt": 0,
+      "regles": [
+        "Ratios de la demande > 0"
+      ]
+    },
+    "REVENU_PAR_TETE": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "gt": 0,
+      "regles": [
+        "Ratios de la demande > 0"
+      ]
+    },
+    "EXT_SOURCES_MEAN": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "le": 1,
+      "regles": [
+        "Scores externes entre 0 et 1"
+      ]
+    },
+    "EXT_SOURCES_COUNT": {
+      "type": "entier",
+      "vide_autorise": false,
+      "ge": 0,
+      "le": 3,
+      "regles": [
+        "Nombre de scores externes entre 0 et 3"
+      ]
+    },
+    "EXT_SOURCES_STD": {
+      "type": "decimal",
+      "vide_autorise": true,
+      "ge": 0,
+      "regles": [
+        "Écart-type des scores ≥ 0"
+      ]
+    }
+  },
+  "verification": {
+    "clients_reference": 307511,
+    "clients_refuses": 0,
+    "variables": 535,
+    "vide_autorise": 461,
+    "avec_bornes": 214,
+    "regles": 18
+  },
+  "tracabilite": {
+    "reference": {
+      "fichier": "jeu_prepare.parquet",
+      "lignes": 307511,
+      "sha256": "495e093b27714e4bb0012b71e9f4f4c0de91a2c43461e917758832cb204ab7d9"
+    },
+    "modele": {
+      "fichier_metadonnees": "metadonnees.json",
+      "sha256_metadonnees": "189d599f7b41a5babf9b1f8219dd8ea0c75fc795ed651e5b5c537b71cdf9b8a2",
+      "registre_mlflow": "scoring-credit",
+      "version": 1,
+      "run_id": "ad1ec07c06d7438bae3efa7510cd8ca2"
+    },
+    "genere_le": "2026-12-14T09:16:43+00:00",
+    "environnement": {
+      "python": "3.11.16",
+      "pandas": "2.3.3"
+    }
+  }
+}
