@@ -30,9 +30,16 @@ Le script interroge le modèle pour vérifier que les deux premiers donnent bien
 décision annoncée, et le contrat pour vérifier que le troisième est refusé sur
 exactement les deux champs prévus. Sinon, il s'arrête sans rien écrire.
 
+Le modèle est interrogé avec le module de l'API (api/modele.py) : la mise en forme des
+données, le calcul du score et l'application du seuil n'existent qu'à cet endroit. Les
+scores attendus des exemples sont donc calculés par le code même de l'API.
+
 Utilisation, depuis la racine du dépôt :
 
-    uv run python scripts/generer_contrat.py --reference ../Projet_6/data/processed/jeu_prepare.parquet
+    uv run python -m scripts.generer_contrat --reference ../Projet_6/data/processed/jeu_prepare.parquet
+
+L'option `-m` lance le script comme un module, à partir de la racine : c'est ce qui
+permet à Python de trouver le dossier api/.
 
 Limite : la référence n'est pas versionnée (155 Mo, données de clients). La génération
 ne fonctionne donc que sur un poste qui la possède. C'est le fichier produit, versionné,
@@ -53,6 +60,18 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 import xgboost as xgb
+
+# Le module du modèle de l'API. Si le script est lancé à l'ancienne
+# (`python scripts/generer_contrat.py`), Python ne cherche que dans scripts/ et ne trouve
+# pas api/ : on l'explique clairement au lieu d'afficher une erreur obscure.
+try:
+    from api.modele import ModeleScoring
+except ModuleNotFoundError:
+    sys.exit(
+        "Le dossier api/ est introuvable. Lancez le script comme un module, depuis la racine du dépôt :\n"
+        "  uv run python -m scripts.generer_contrat "
+        "--reference ../Projet_6/data/processed/jeu_prepare.parquet"
+    )
 
 # ── Emplacements ────────────────────────────────────────────────────────────
 # La racine du dépôt est calculée à partir de l'emplacement de ce fichier
@@ -167,7 +186,7 @@ def verifier_reference(chemin: Path | None) -> None:
     if chemin is None:
         sys.exit(
             "Fichier de référence manquant. Exemple :\n"
-            "  uv run python scripts/generer_contrat.py "
+            "  uv run python -m scripts.generer_contrat "
             "--reference ../Projet_6/data/processed/jeu_prepare.parquet"
         )
     if not chemin.is_file():
@@ -316,34 +335,17 @@ def client_typique(groupe: pd.DataFrame, variables: dict[str, dict]) -> dict:
     return json.loads(json.dumps(exemple))
 
 
-def preparer(donnees: pd.DataFrame, meta: dict) -> pd.DataFrame:
-    """Met des données sous la forme attendue par le modèle (même logique que l'export).
+def construire_exemples(reference: pd.DataFrame, variables: dict[str, dict]) -> dict:
+    """Fabrique et VÉRIFIE les trois exemples. Arrête le script si l'un d'eux est faux.
 
-    Colonnes dans l'ordre de l'entraînement ; catégories restaurées avec leurs modalités
-    dans l'ordre d'origine ; une colonne numérique qui contient des `null` (lus comme
-    None) est convertie en nombres, les `null` devenant des valeurs manquantes.
+    Le modèle est chargé et interrogé par le module de l'API : mise en forme des
+    données, score et seuil sont exactement ceux de la production.
     """
-    X = donnees.reindex(columns=meta["colonnes"]).copy()
-    for colonne in X.columns:
-        if colonne in meta["categories"]:
-            X[colonne] = pd.Categorical(X[colonne], categories=meta["categories"][colonne])
-        elif X[colonne].dtype == object:
-            X[colonne] = pd.to_numeric(X[colonne])
-    return X
-
-
-def construire_exemples(reference: pd.DataFrame, variables: dict[str, dict], meta: dict) -> dict:
-    """Fabrique et VÉRIFIE les trois exemples. Arrête le script si l'un d'eux est faux."""
-    modele = xgb.Booster()
-    modele.load_model(DOSSIER_MODELE / meta["fichier_modele"])
-    seuil = meta["seuil"]
-
-    def decision(p: float) -> str:
-        return "refuse" if p >= seuil else "accorde"
+    modele = ModeleScoring.charger(DOSSIER_MODELE)
 
     # Les clients que le modèle refuse : la référence entière est scorée une fois.
-    probas_reference = modele.inplace_predict(preparer(reference, meta))
-    refuses = reference[probas_reference >= seuil]
+    scores_reference = modele.scores(reference)
+    refuses = reference[scores_reference >= modele.seuil]
     print(f"   clients refusés par le modèle dans la référence : {len(refuses):,}".replace(",", " "))
 
     exemples = {}
@@ -357,10 +359,10 @@ def construire_exemples(reference: pd.DataFrame, variables: dict[str, dict], met
         nb_refus, fautives = verifier_contrat(variables, pd.DataFrame([demande]))
         if nb_refus:
             sys.exit(f"L'exemple « {cle} » ne respecte pas le contrat : {fautives}. Rien n'a été écrit.")
-        p = float(modele.inplace_predict(preparer(pd.DataFrame([demande]), meta))[0])
-        print(f"   exemple « {cle} » : probabilité {p:.7f} → {decision(p)} (attendu : {attendue})")
-        if decision(p) != attendue:
-            sys.exit(f"L'exemple « {cle} » donne « {decision(p)} » au lieu de « {attendue} ». "
+        p = float(modele.scores(pd.DataFrame([demande]))[0])
+        print(f"   exemple « {cle} » : score {p:.7f} → {modele.decider(p)} (attendu : {attendue})")
+        if modele.decider(p) != attendue:
+            sys.exit(f"L'exemple « {cle} » donne « {modele.decider(p)} » au lieu de « {attendue} ». "
                      "Rien n'a été écrit.")
         exemples[cle] = {"description": description, "demande": demande,
                          "probabilite_attendue": p, "decision_attendue": attendue}
@@ -419,7 +421,7 @@ def main() -> None:
     print(f"   OK : 0 client refusé sur {len(reference):,}".replace(",", " "))
 
     print("5. Exemples de demande pour la documentation, vérifiés par le modèle et le contrat")
-    exemples = construire_exemples(reference, variables, meta)
+    exemples = construire_exemples(reference, variables)
 
     contrat = {
         "description": "Contrat d'entrée de l'API de scoring : règle de chacune des variables "
