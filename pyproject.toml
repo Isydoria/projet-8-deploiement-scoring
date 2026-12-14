@@ -28,12 +28,17 @@ requires-python = ">=3.11,<3.12"
 # l'image Docker.
 #   - xgboost : charge et exécute le modèle, enregistré au format natif ;
 #   - pandas  : reconstruit les colonnes catégorielles attendues par le modèle ;
-#   - numpy   : calcul numérique sous-jacent.
-# Versions identiques au Projet 6 : c'est avec elles que la non-régression est
-# prouvée. Les changer impose de relancer ce contrôle.
+#   - numpy   : calcul numérique sous-jacent ;
+#   - fastapi : construit l'API (routes, validation des entrées, documentation Swagger) ;
+#   - uvicorn : le serveur qui reçoit les requêtes HTTP et les transmet à l'API.
+# Versions de xgboost, pandas et numpy identiques au Projet 6 : c'est avec elles
+# que la non-régression est prouvée. Les changer impose de relancer ce contrôle.
+# fastapi et uvicorn sont figés eux aussi, pour que l'image soit reproductible.
 dependencies = [
+    "fastapi==0.166.0",
     "numpy==2.4.6",
     "pandas==2.3.3",
+    "uvicorn==0.56.0",
     "xgboost==3.2.0",
 ]
 
