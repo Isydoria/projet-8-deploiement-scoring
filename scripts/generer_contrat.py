@@ -20,6 +20,16 @@ Avant d'écrire, le script vérifie le contrat sur la référence (le jeu d'entr
 préparé du Projet 6) : aucun client de l'entraînement ne doit être refusé. Sinon, il
 s'arrête sans rien écrire.
 
+Il produit aussi trois EXEMPLES de demande, affichés dans la documentation de l'API
+(Swagger) pour l'essayer sans taper 535 valeurs. Ce sont des clients FICTIFS, assemblés
+à partir de statistiques de la référence : aucune vraie personne n'est publiée.
+  - « accordé »  : la valeur typique de chaque variable, sur tous les clients ;
+  - « refusé »   : la valeur typique, sur les clients que le modèle refuse ;
+  - « invalide » : l'exemple accordé avec un revenu de 0 et un âge de -5 ans (erreur 422).
+Le script interroge le modèle pour vérifier que les deux premiers donnent bien la
+décision annoncée, et le contrat pour vérifier que le troisième est refusé sur
+exactement les deux champs prévus. Sinon, il s'arrête sans rien écrire.
+
 Utilisation, depuis la racine du dépôt :
 
     uv run python scripts/generer_contrat.py --reference ../Projet_6/data/processed/jeu_prepare.parquet
@@ -42,6 +52,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 
 # ── Emplacements ────────────────────────────────────────────────────────────
 # La racine du dépôt est calculée à partir de l'emplacement de ce fichier
@@ -273,6 +284,105 @@ def verifier_contrat(variables: dict[str, dict], reference: pd.DataFrame) -> tup
     return int(refus_total.sum()), fautives
 
 
+# ── Exemples de demande pour la documentation ───────────────────────────────
+
+# Une variable vide chez plus de la moitié des clients d'un groupe est laissée vide
+# dans l'exemple : le client « typique » de ce groupe n'a pas cette information.
+PART_VIDES_MAX = 0.5
+
+
+def client_typique(groupe: pd.DataFrame, variables: dict[str, dict]) -> dict:
+    """Client FICTIF : pour chaque variable, la valeur typique d'un groupe de clients.
+
+      - vide chez plus de la moitié du groupe → null ;
+      - nombre    → la médiane (la moitié du groupe au-dessus, l'autre en dessous),
+                    arrondie pour une variable entière ;
+      - catégorie → la modalité la plus fréquente.
+    Chaque valeur est choisie INDÉPENDAMMENT des autres : le client n'est pas forcément
+    cohérent (son ratio crédit / revenu n'est pas exactement son crédit divisé par
+    son revenu). C'est le prix de n'utiliser aucune vraie personne.
+    """
+    exemple = {}
+    for nom, regle in variables.items():
+        serie = groupe[nom]
+        if serie.isna().mean() > PART_VIDES_MAX:
+            exemple[nom] = None
+        elif regle["type"] == "categorie":
+            exemple[nom] = str(serie.mode(dropna=True).iloc[0])
+        else:
+            mediane = float(serie.median())            # les vides sont ignorés
+            exemple[nom] = int(round(mediane)) if regle["type"] == "entier" else mediane
+    # Aller-retour en JSON : on travaille ensuite EXACTEMENT sur ce qui sera écrit.
+    return json.loads(json.dumps(exemple))
+
+
+def preparer(donnees: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """Met des données sous la forme attendue par le modèle (même logique que l'export).
+
+    Colonnes dans l'ordre de l'entraînement ; catégories restaurées avec leurs modalités
+    dans l'ordre d'origine ; une colonne numérique qui contient des `null` (lus comme
+    None) est convertie en nombres, les `null` devenant des valeurs manquantes.
+    """
+    X = donnees.reindex(columns=meta["colonnes"]).copy()
+    for colonne in X.columns:
+        if colonne in meta["categories"]:
+            X[colonne] = pd.Categorical(X[colonne], categories=meta["categories"][colonne])
+        elif X[colonne].dtype == object:
+            X[colonne] = pd.to_numeric(X[colonne])
+    return X
+
+
+def construire_exemples(reference: pd.DataFrame, variables: dict[str, dict], meta: dict) -> dict:
+    """Fabrique et VÉRIFIE les trois exemples. Arrête le script si l'un d'eux est faux."""
+    modele = xgb.Booster()
+    modele.load_model(DOSSIER_MODELE / meta["fichier_modele"])
+    seuil = meta["seuil"]
+
+    def decision(p: float) -> str:
+        return "refuse" if p >= seuil else "accorde"
+
+    # Les clients que le modèle refuse : la référence entière est scorée une fois.
+    probas_reference = modele.inplace_predict(preparer(reference, meta))
+    refuses = reference[probas_reference >= seuil]
+    print(f"   clients refusés par le modèle dans la référence : {len(refuses):,}".replace(",", " "))
+
+    exemples = {}
+    for cle, groupe, attendue, description in [
+        ("accorde", reference, "accorde",
+         "Client fictif : valeur typique de chaque variable sur l'ensemble des clients d'entraînement."),
+        ("refuse", refuses, "refuse",
+         "Client fictif : valeur typique de chaque variable sur les clients que le modèle refuse."),
+    ]:
+        demande = client_typique(groupe, variables)
+        nb_refus, fautives = verifier_contrat(variables, pd.DataFrame([demande]))
+        if nb_refus:
+            sys.exit(f"L'exemple « {cle} » ne respecte pas le contrat : {fautives}. Rien n'a été écrit.")
+        p = float(modele.inplace_predict(preparer(pd.DataFrame([demande]), meta))[0])
+        print(f"   exemple « {cle} » : probabilité {p:.7f} → {decision(p)} (attendu : {attendue})")
+        if decision(p) != attendue:
+            sys.exit(f"L'exemple « {cle} » donne « {decision(p)} » au lieu de « {attendue} ». "
+                     "Rien n'a été écrit.")
+        exemples[cle] = {"description": description, "demande": demande,
+                         "probabilite_attendue": p, "decision_attendue": attendue}
+
+    # Exemple invalide : les deux erreurs citées par l'énoncé, sur l'exemple accordé.
+    #   revenu de 0 → interdit (> 0) ; âge de -5 ans → DAYS_BIRTH = +5 × 365,25 ≈ +1826.
+    erreurs_attendues = ["AMT_INCOME_TOTAL", "DAYS_BIRTH"]
+    invalide = dict(exemples["accorde"]["demande"], AMT_INCOME_TOTAL=0, DAYS_BIRTH=round(5 * JOURS_PAR_AN))
+    _, fautives = verifier_contrat(variables, pd.DataFrame([invalide]))
+    trouvees = sorted(nom for nom, _ in fautives)
+    print(f"   exemple « invalide » : champs refusés {trouvees} (attendus : {erreurs_attendues})")
+    if trouvees != erreurs_attendues:
+        sys.exit("L'exemple « invalide » n'est pas refusé sur exactement les champs prévus. "
+                 "Rien n'a été écrit.")
+    exemples["invalide"] = {
+        "description": "Exemple accordé, avec un revenu de 0 et un âge de -5 ans : erreur 422 attendue.",
+        "demande": invalide,
+        "erreurs_attendues": erreurs_attendues,
+    }
+    return exemples
+
+
 def main() -> None:
     arguments = lire_arguments()
     verifier_reference(arguments.reference)
@@ -308,6 +418,9 @@ def main() -> None:
         sys.exit(f"{refuses} clients de la référence seraient refusés. Rien n'a été écrit.")
     print(f"   OK : 0 client refusé sur {len(reference):,}".replace(",", " "))
 
+    print("5. Exemples de demande pour la documentation, vérifiés par le modèle et le contrat")
+    exemples = construire_exemples(reference, variables, meta)
+
     contrat = {
         "description": "Contrat d'entrée de l'API de scoring : règle de chacune des variables "
                        "attendues par le modèle. Généré par scripts/generer_contrat.py.",
@@ -327,6 +440,8 @@ def main() -> None:
             "avec_bornes": nb_bornes,
             "regles": len(regles),
         },
+        # Demandes prêtes à l'emploi pour la documentation de l'API (clients fictifs).
+        "exemples": exemples,
         # D'où vient ce contrat : sur quelles données exactes il a été vérifié,
         # et pour quel modèle.
         "tracabilite": {
@@ -343,12 +458,13 @@ def main() -> None:
                 "run_id": meta["tracabilite"]["run_id"],
             },
             "genere_le": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "environnement": {"python": platform.python_version(), "pandas": pd.__version__},
+            "environnement": {"python": platform.python_version(), "pandas": pd.__version__,
+                              "xgboost": xgb.__version__},
         },
     }
 
     # Le fichier écrit est exactement celui dont le contenu vient d'être vérifié.
-    print(f"5. Écriture de {FICHIER_CONTRAT.relative_to(RACINE)}")
+    print(f"6. Écriture de {FICHIER_CONTRAT.relative_to(RACINE)}")
     FICHIER_CONTRAT.write_text(json.dumps(contrat, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"   {FICHIER_CONTRAT.stat().st_size / 1024:.0f} Ko")
     print("Contrat généré et vérifié.")
