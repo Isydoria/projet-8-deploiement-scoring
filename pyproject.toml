@@ -47,11 +47,14 @@ dependencies = [
 #     cloudpickle d'origine, qui ne s'ouvre qu'avec elles.
 #   - ipykernel : exécute les notebooks d'analyse (notebooks/) avec l'environnement
 #     du projet, depuis VS Code ou Jupyter.
+#   - pyarrow : lit les fichiers parquet (jeu d'entraînement de référence), dans les
+#     notebooks et dans scripts/generer_contrat.py.
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
     "ipykernel>=7.4.0",
     "mlflow==3.15.1",
+    "pyarrow>=25.0.1",
     "scikit-learn==1.9.0",
 ]
 

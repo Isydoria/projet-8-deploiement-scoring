@@ -1162,6 +1162,7 @@ dev = [
     { name = "cloudpickle" },
     { name = "ipykernel" },
     { name = "mlflow" },
+    { name = "pyarrow" },
     { name = "scikit-learn" },
 ]
 
@@ -1177,6 +1178,7 @@ dev = [
     { name = "cloudpickle", specifier = "==3.1.2" },
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "mlflow", specifier = "==3.15.1" },
+    { name = "pyarrow", specifier = ">=25.0.1" },
     { name = "scikit-learn", specifier = "==1.9.0" },
 ]
 
