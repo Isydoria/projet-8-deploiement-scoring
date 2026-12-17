@@ -187,6 +187,23 @@ def test_nan_et_infini_renvoyes_en_texte(client, demande_valide, valeur, texte_a
     assert reponse.json()["detail"][0]["valeur_recue"] == texte_attendu
 
 
+@pytest.mark.parametrize(
+    ("valeur", "valeur_recue_attendue"),
+    [
+        pytest.param([float("nan")], ["NaN"], id="liste"),
+        pytest.param({"a": float("inf")}, {"a": "Infinity"}, id="objet"),
+    ],
+)
+def test_nan_dans_une_liste_ou_un_objet(client, demande_valide, valeur, valeur_recue_attendue):
+    """Prouve que NaN et l'infini sont aussi convertis quand ils sont À L'INTÉRIEUR d'une
+    liste ou d'un objet envoyé à la place d'un nombre. Risque couvert : le même bogue
+    (422 transformé en 500), dans un cas plus rare."""
+    demande_valide["AMT_CREDIT"] = valeur
+    reponse = envoyer(client, demande_valide)
+    assert reponse.status_code == 422
+    assert reponse.json()["detail"][0]["valeur_recue"] == valeur_recue_attendue
+
+
 def test_json_mal_forme(client):
     """Prouve qu'un corps illisible est désigné comme tel, et non par un faux nom de champ.
     Risque couvert : « champ : 15 » (la position du caractère fautif), trompeur."""
