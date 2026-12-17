@@ -14,6 +14,7 @@ puis ouvrir http://127.0.0.1:8000/docs pour essayer l'API.
 """
 
 import logging
+import math
 import os
 import time
 import uuid
@@ -135,6 +136,25 @@ app = FastAPI(
 )
 
 
+def valeur_json(valeur: Any) -> Any:
+    """Rend une valeur reçue écrivable en JSON, pour la renvoyer dans une erreur.
+
+    NaN et l'infini ne font pas partie de la norme JSON : la réponse ne pourrait pas les
+    écrire, et l'erreur 422 se transformerait en erreur 500 (bogue trouvé par les tests).
+    On les renvoie donc sous forme de texte, tels que le client les a écrits : "NaN",
+    "Infinity" ou "-Infinity", y compris à l'intérieur d'une liste ou d'un objet.
+    """
+    if isinstance(valeur, float) and not math.isfinite(valeur):
+        if math.isnan(valeur):
+            return "NaN"
+        return "Infinity" if valeur > 0 else "-Infinity"
+    if isinstance(valeur, list):
+        return [valeur_json(element) for element in valeur]
+    if isinstance(valeur, dict):
+        return {cle: valeur_json(element) for cle, element in valeur.items()}
+    return valeur
+
+
 @app.exception_handler(RequestValidationError)
 async def erreur_de_validation(request: Request, erreur: RequestValidationError) -> JSONResponse:
     """Erreurs 422 au format allégé : un élément par champ en cause.
@@ -164,7 +184,7 @@ async def erreur_de_validation(request: Request, erreur: RequestValidationError)
         }
         # Pour un champ manquant, `input` contient la demande entière : on ne la renvoie pas.
         if e["type"] != "missing":
-            detail["valeur_recue"] = e.get("input")
+            detail["valeur_recue"] = valeur_json(e.get("input"))
         details.append(detail)
     return JSONResponse(status_code=422, content={"detail": details})
 
