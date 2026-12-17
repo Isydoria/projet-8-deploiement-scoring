@@ -251,3 +251,25 @@ def predire(
         version_modele=modele.version,
         identifiant_requete=str(uuid.uuid4()),
     )
+
+
+# ── Documentation : les exemples publiés tels quels ─────────────────────────
+# En générant la documentation (/openapi.json, lue par Swagger), FastAPI retire TOUTES
+# les valeurs `null` du document, y compris celles de nos exemples. Or les 535 clés sont
+# obligatoires : un exemple publié sans ses `null` serait refusé (422) au premier clic sur
+# « Execute » (bogue trouvé par les tests). On reprend donc la documentation générée par
+# FastAPI, puis on y remet les exemples exacts, avec leurs `null`. C'est la méthode prévue
+# par FastAPI pour personnaliser sa documentation.
+
+documentation_generee = app.openapi   # la méthode d'origine (elle garde le résultat en mémoire)
+
+
+def documentation_avec_exemples_exacts() -> dict[str, Any]:
+    """La documentation de FastAPI, avec les trois exemples complets pour POST /predict."""
+    documentation = documentation_generee()
+    corps = documentation["paths"]["/predict"]["post"]["requestBody"]["content"]["application/json"]
+    corps["examples"] = EXEMPLES
+    return documentation
+
+
+app.openapi = documentation_avec_exemples_exacts
