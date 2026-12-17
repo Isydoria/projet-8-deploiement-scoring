@@ -44,10 +44,12 @@ Ce dépôt met ce modèle en production :
 | Fichier | Contenu |
 |---|---|
 | `modele_xgboost.json` | le modèle XGBoost au **format natif** (format documenté par XGBoost, sans pickle) |
-| `metadonnees.json` | tout ce qui, en plus du modèle, décide d'un crédit : le seuil, l'ordre des 535 colonnes, les modalités des 14 variables catégorielles **dans leur ordre**, la traçabilité vers le registre MLflow (version, run d'origine) et les valeurs de référence de non-régression |
+| `metadonnees.json` | tout ce qui, en plus du modèle, décide d'un crédit : le seuil, l'ordre des 535 colonnes, les modalités des 14 variables catégorielles, la traçabilité vers le registre MLflow (version, run d'origine) et les valeurs de référence de non-régression |
 
-L'ordre des modalités est essentiel : c'est la position d'une modalité dans sa liste qui fixe
-le code numérique vu par le modèle. Le format natif de XGBoost ne les conserve pas.
+Le fichier du modèle enregistre lui-même les modalités vues à l'entraînement : XGBoost 3.2
+retrouve chaque valeur par son nom, et leur ordre n'a pas d'effet sur le score (vérifié). La
+liste de `metadonnees.json` sert à donner aux colonnes le type « catégorie » qu'exige XGBoost,
+et au contrat d'entrée pour refuser une modalité inconnue.
 
 ### Pourquoi un format natif plutôt que l'enveloppe MLflow
 

@@ -48,8 +48,10 @@ class ModeleScoring:
         # par leur POSITION : une colonne déplacée fausserait le score sans erreur.
         self.colonnes: list[str] = metadonnees["colonnes"]
 
-        # Modalités de chaque variable catégorielle, DANS L'ORDRE D'ORIGINE. Le modèle a
-        # appris des codes (0, 1, 2…) qui dépendent de cet ordre.
+        # Modalités de chaque variable catégorielle, telles qu'à l'entraînement. Elles
+        # servent à donner aux colonnes le type « catégorie » qu'exige XGBoost. Le modèle
+        # (XGBoost 3.2) a lui-même enregistré ses modalités et retrouve chaque valeur par
+        # son NOM : l'ordre de cette liste n'a pas d'effet sur le score (vérifié).
         self.categories: dict[str, list[str]] = metadonnees["categories"]
 
         # Seuil de décision choisi au Projet 6 par le coût métier (10 × FN + 1 × FP).
@@ -81,7 +83,8 @@ class ModeleScoring:
         """Met des données sous la forme exacte vue à l'entraînement.
 
         1. Les colonnes sont remises dans l'ordre de l'entraînement.
-        2. Les variables catégorielles retrouvent leurs modalités d'origine, dans l'ordre.
+        2. Les variables catégorielles reçoivent le type « catégorie » qu'exige XGBoost,
+           avec les modalités connues à l'entraînement.
         3. Une colonne numérique qui contient des `null` est lue par pandas comme du texte
            (type « object ») : elle est convertie en nombres, les `null` devenant des
            valeurs manquantes, que le modèle sait traiter.
