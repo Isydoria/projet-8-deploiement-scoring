@@ -54,12 +54,19 @@ dependencies = [
 #     du projet, depuis VS Code ou Jupyter.
 #   - pyarrow : lit les fichiers parquet (jeu d'entraînement de référence), dans les
 #     notebooks et dans scripts/generer_contrat.py.
+#   - pytest : lance les tests automatiques (tests/) ;
+#   - pytest-cov : mesure la couverture du code par les tests (`pytest --cov=api`) ;
+#   - httpx2 : permet au client de test de FastAPI d'envoyer des requêtes à l'API en
+#     mémoire, sans démarrer de serveur. Recommandé par Starlette à la place de httpx.
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
+    "httpx2>=2.18.1",
     "ipykernel>=7.4.0",
     "mlflow==3.15.1",
     "pyarrow>=25.0.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "scikit-learn==1.9.0",
 ]
 
