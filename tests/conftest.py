@@ -9,8 +9,10 @@ son nom (par exemple `def test_…(modele):`), et pytest la lui fournit.
 """
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.contrat import CONTRAT
+from api.main import app
 from api.modele import ModeleScoring
 
 
@@ -32,3 +34,17 @@ def exemples(contrat: dict) -> dict:
     résultats attendus. Ils sont dans le dépôt : les tests qui s'en servent tournent
     aussi dans le pipeline CI/CD, qui n'a pas accès aux données d'entraînement."""
     return contrat["exemples"]
+
+
+@pytest.fixture(scope="session")
+def client():
+    """Le client de test de FastAPI : il envoie des requêtes à l'API en mémoire, sans
+    démarrer de serveur.
+
+    Le `with` exécute le démarrage de l'application, donc le chargement unique du modèle.
+    Sans lui, FastAPI refuse de répondre (« use TestClient as a context manager »).
+    Par défaut, si l'API plante, le client fait remonter l'erreur : le test échoue alors
+    avec l'erreur d'origine, ce qui aide à trouver la cause.
+    """
+    with TestClient(app) as client_de_test:
+        yield client_de_test
