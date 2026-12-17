@@ -85,3 +85,19 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Mesure de la couverture, lancée par `uv run pytest --cov` (dans le pipeline notamment).
+#   - source : on mesure le code de l'API (api/), pas les tests eux-mêmes ;
+#   - branch : on vérifie aussi que chaque `if` a été parcouru dans les deux sens ;
+#   - fail_under : en dessous de 95 %, la commande échoue, et le pipeline avec elle.
+#     Assez haut pour qu'un code ajouté sans ses tests se voie, sans obliger à écrire
+#     des tests seulement pour « toucher » des lignes.
+# Un simple `uv run pytest` ne mesure rien : lancer un seul fichier de tests sur son
+# poste ne doit pas échouer au seuil.
+[tool.coverage.run]
+source = ["api"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
