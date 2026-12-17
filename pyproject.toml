@@ -76,3 +76,12 @@ dev = [
 # dépendances.
 [tool.uv]
 package = false
+
+# Configuration de pytest.
+#   - testpaths : les tests sont dans tests/ ;
+#   - pythonpath : pytest cherche aussi les modules à la RACINE du dépôt. Sans cette
+#     ligne, `uv run pytest` ne trouve pas le paquet api/ (pytest commence sa recherche
+#     dans tests/), et il faudrait taper `python -m pytest`.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
