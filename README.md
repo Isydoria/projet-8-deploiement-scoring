@@ -1,8 +1,8 @@
 # Déploiement et monitoring d'un modèle de scoring crédit
 
 L'entreprise **Prêt à Dépenser** propose des crédits à la consommation. Son département
-**Crédit Express** veut utiliser en quasi temps réel un modèle de scoring qui estime la
-probabilité qu'un client ne rembourse pas son crédit.
+**Crédit Express** veut utiliser en quasi temps réel un modèle de scoring qui estime le
+risque qu'un client ne rembourse pas son crédit.
 
 Ce dépôt met ce modèle en production :
 
@@ -20,8 +20,8 @@ Ce dépôt met ce modèle en production :
 
 | Étape | Contenu | État |
 |---|---|---|
-| 1 | Contrôle de version, export du modèle | 🔄 en cours |
-| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | ⬜ à venir |
+| 1 | Contrôle de version, export du modèle | ✅ terminée |
+| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API et tests faits ; Docker, CI/CD et déploiement à venir |
 | 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
@@ -33,11 +33,17 @@ Ce dépôt met ce modèle en production :
 |---|---|
 | Algorithme | XGBoost (classification binaire) |
 | Variables d'entrée | 535 : 521 numériques et 14 catégorielles |
-| Sortie | probabilité de défaut, puis décision `accorde` / `refuse` |
-| Seuil de décision | **0,51** : à partir de cette probabilité de défaut, le crédit est refusé |
+| Sortie | score de risque de défaut, entre 0 et 1, puis décision `accorde` / `refuse` |
+| Seuil de décision | **0,51** : à partir de ce score, le crédit est refusé |
 | Critère d'optimisation | coût métier `10 × faux négatifs + 1 × faux positif` (accorder un crédit à un client qui ne rembourse pas coûte dix fois plus cher que refuser un bon client) |
 | Performances (projet précédent, validation croisée 5 plis) | AUC 0,7891 · coût métier 149 155 |
 | Origine | registre MLflow, modèle `scoring-credit`, version 1 |
+
+**Le score n'est pas une probabilité.** Au projet précédent, les clients en défaut ont reçu plus
+de poids pendant l'entraînement, pour compenser leur rareté. Le client typique obtient un score
+d'environ 0,33 alors que 8 % seulement des clients font défaut : un score de 0,33 ne veut donc
+pas dire « 33 % de risque ». Il sert à classer les clients et à les comparer au seuil. C'est pour
+cette raison que l'API le nomme `score_risque`.
 
 ### Ce que contient `modele/`
 
@@ -45,6 +51,7 @@ Ce dépôt met ce modèle en production :
 |---|---|
 | `modele_xgboost.json` | le modèle XGBoost au **format natif** (format documenté par XGBoost, sans pickle) |
 | `metadonnees.json` | tout ce qui, en plus du modèle, décide d'un crédit : le seuil, l'ordre des 535 colonnes, les modalités des 14 variables catégorielles, la traçabilité vers le registre MLflow (version, run d'origine) et les valeurs de référence de non-régression |
+| `contrat_entree.json` | le **contrat d'entrée** de l'API : la règle de chacune des 535 variables, et trois exemples de demande (voir [Le contrat d'entrée](#le-contrat-dentrée)) |
 
 Le fichier du modèle enregistre lui-même les modalités vues à l'entraînement : XGBoost 3.2
 retrouve chaque valeur par son nom, et leur ordre n'a pas d'effet sur le score (vérifié). La
@@ -89,24 +96,58 @@ version du modèle était enregistrée. Voir [Régénérer le modèle](#régén�
 
 ---
 
+## Le contrat d'entrée
+
+Le modèle ne vérifie rien : il rendrait un score même sur une donnée absurde. Avant de lui
+confier une demande, l'API la contrôle donc avec un **contrat d'entrée**, déduit des données
+d'entraînement du projet précédent (307 511 clients) :
+
+| Règle | Ce que ça donne |
+|---|---|
+| Les 535 clés sont **obligatoires** | une clé absente est refusée : un oubli ne peut pas devenir une « valeur inconnue » en silence |
+| `null` (valeur inconnue) n'est accepté **que là où le modèle en a vu** à l'entraînement | 461 variables l'acceptent, 74 le refusent |
+| Toute clé **inconnue** est refusée | une faute de frappe dans un nom de variable ne passe pas inaperçue |
+| Seules les valeurs **logiquement impossibles** sont refusées | 18 règles sur 214 variables : revenu ou montant ≤ 0, âge hors de 18 à 100 ans, durée positive, score externe hors de [0, 1]… |
+| `NaN` et `Infinity` sont refusés | `null` est la seule façon d'écrire une valeur manquante |
+| Une **modalité inconnue** est refusée | `"Cash Loans"` n'est pas `"Cash loans"` |
+
+Une valeur **inhabituelle** mais possible (un revenu très élevé, par exemple) est acceptée : la
+surveiller est le rôle du monitoring, pas celui du contrat. Le contrat a été vérifié sur les
+307 511 clients d'entraînement : **aucun n'est refusé**.
+
+- Les règles sont justifiées, chiffres à l'appui, dans `notebooks/01_contrat_entree.ipynb`.
+- Elles sont écrites à un seul endroit, `scripts/generer_contrat.py`, qui les vérifie et produit
+  `modele/contrat_entree.json`. L'API lit ce fichier au démarrage : aucune règle n'est recopiée
+  à la main.
+- Le fichier contient aussi trois **exemples fictifs** (crédit accordé, crédit refusé, demande
+  invalide), assemblés à partir de statistiques : aucune vraie personne n'est publiée.
+
+---
+
 ## Organisation du dépôt
 
 Le code est rangé par rôle : ce qui est déployé (`api/`, `modele/`) est séparé de ce qui ne
 l'est pas.
 
 ```
-api/                ← le service déployé                              (à venir)
-modele/             ← le modèle exporté et ses métadonnées
-tests/              ← tests automatisés                               (à venir)
-scripts/            ← export du modèle ; simulation de trafic, profilage (à venir)
+api/                ← le service déployé
+  main.py             les routes, les réponses, les erreurs, la documentation
+  contrat.py          le contrôle des 535 variables, construit depuis le contrat d'entrée
+  modele.py           le chargement du modèle, la mise en forme des données, le score, la décision
+modele/             ← le modèle exporté, ses métadonnées et le contrat d'entrée
+tests/              ← tests automatisés (unitaires et d'intégration)
+scripts/            ← export du modèle, génération du contrat ; simulation de trafic, profilage (à venir)
+notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
 monitoring/         ← tableau de bord                                 (à venir)
-notebooks/          ← analyse de la dérive des données                (à venir)
 rapports/           ← figures, captures, rapport d'optimisation       (à venir)
 .github/workflows/  ← pipeline CI/CD                                  (à venir)
 donnees/            ← journaux de production, données de référence (non versionné)
-pyproject.toml      ← dépendances déclarées (production / développement)
+pyproject.toml      ← dépendances déclarées (production / développement), réglages des tests
 uv.lock             ← versions exactes, pour un environnement reproductible
 ```
+
+Le module `api/modele.py` ne dépend pas de FastAPI : on peut le tester et le profiler seul. Il
+contient la **seule** mise en forme des données du projet ; le script du contrat la réutilise.
 
 ---
 
@@ -125,6 +166,116 @@ uv sync --no-dev   # production seule : ce qu'installera l'image Docker
 
 `uv.lock` fige la version exacte de chaque paquet : tout le monde obtient le même
 environnement, sur un poste, dans le pipeline CI/CD ou dans l'image Docker.
+
+---
+
+## Lancer l'API
+
+```bash
+uv run uvicorn api.main:app
+```
+
+Le serveur répond sur http://127.0.0.1:8000. Au démarrage, une ligne du journal confirme que le
+modèle est chargé **une seule fois**, puis réutilisé pour toutes les demandes :
+
+```
+INFO:     Modèle scoring-credit v1 chargé en 15 ms (processus 4833)
+```
+
+Si un fichier du modèle ou du contrat manque, le serveur **refuse de démarrer** : le problème se
+voit au déploiement, pas à la première demande d'un client.
+
+| Route | Rôle |
+|---|---|
+| `POST /predict` | reçoit les 535 variables d'un client, renvoie son score et la décision |
+| `GET /health` | indique que l'API est prête, et quel modèle est en service |
+| `GET /docs` | documentation interactive (Swagger) |
+
+### L'essayer en un clic
+
+Ouvrir http://127.0.0.1:8000/docs, déplier `POST /predict`, cliquer sur **Try it out**, choisir
+un exemple dans la liste (crédit accordé, crédit refusé, demande invalide), puis **Execute**.
+
+### L'appeler depuis un terminal
+
+Depuis la racine du dépôt, avec le serveur lancé dans un autre terminal. La première ligne
+extrait l'exemple « crédit accordé » du contrat d'entrée ; `curl` l'envoie tel quel (`-d @-`).
+
+```bash
+uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json'))['exemples']['accorde']['demande']))" \
+  | curl -s -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @-
+```
+
+Réponse :
+
+```json
+{
+  "score_risque": 0.325986385345459,
+  "decision": "accorde",
+  "seuil": 0.51,
+  "version_modele": "scoring-credit v1",
+  "identifiant_requete": "3f2a9c4e-8b1d-4c6a-9e2f-7a1b5c3d9e0f"
+}
+```
+
+`identifiant_requete` est un code unique propre à chaque réponse, qui permettra de la retrouver
+dans les journaux. Il ne contient aucune donnée du client.
+
+### Les codes de réponse
+
+| Code | Signification | Contenu |
+|---|---|---|
+| `200` | score calculé | la réponse ci-dessus |
+| `422` | demande refusée : elle ne respecte pas le contrat d'entrée | un élément par champ en cause : `champ`, `type` (code stable, à exploiter par programme), `message`, et la `valeur_recue` (absente quand le champ manque) |
+| `500` | erreur inattendue de notre côté | `{"detail": "Erreur interne du serveur.", "identifiant_requete": "…"}` ; aucun détail technique n'est montré, la trace est écrite dans le journal du serveur sous le même identifiant |
+
+Exemple de réponse `422`, pour un revenu de 0 et un âge de -5 ans :
+
+```json
+{"detail": [
+  {"champ": "AMT_INCOME_TOTAL", "type": "greater_than", "message": "Input should be greater than 0", "valeur_recue": 0},
+  {"champ": "DAYS_BIRTH", "type": "less_than_equal", "message": "Input should be less than or equal to -6575", "valeur_recue": 1826}
+]}
+```
+
+`DAYS_BIRTH` compte les jours **avant** la demande : un âge de 18 ans s'écrit -6 575.
+
+---
+
+## Les tests
+
+```bash
+uv run pytest          # lance les tests
+uv run pytest --cov    # lance les tests et mesure la couverture du code de l'API
+```
+
+La couverture est mesurée sur `api/`, **branches comprises** (chaque `if` parcouru dans les deux
+sens). En dessous de **95 %**, la commande échoue : c'est ce qui bloquera une fusion dans le
+pipeline CI/CD. Couverture actuelle : 100 %.
+
+### Ce que vérifie chaque groupe de tests
+
+| Groupe | Ce qu'il prouve | Risque couvert |
+|---|---|---|
+| **Modèle** (`test_modele.py`) | les fichiers du dépôt sont bien lus ; un fichier absent arrête tout ; 0,51 donne « refuse » et 0,5099999 « accorde » ; des colonnes dans le désordre donnent le même score ; `null` est traité comme une valeur manquante ; les variables catégorielles arrivent avec le bon type | un `>` à la place d'un `≥` ; des variables lues à la mauvaise position ; un vide mal interprété |
+| **Cohérence règlement / modèle** (`test_contrat.py`) | le contrat décrit exactement les 535 colonnes du modèle, avec les mêmes modalités, et a été généré pour les métadonnées actuelles (empreinte SHA-256) | l'API contrôlerait une variable que le modèle ne lit pas ; un modèle réexporté sans régénérer le contrat |
+| **Scores** (`test_modele.py`, `test_api.py`) | les deux exemples redonnent **exactement** leur score enregistré, de bout en bout | un changement de score passé inaperçu (non-régression) |
+| **Justesse** (`test_modele.py`) | les 3 clients du projet précédent redonnent leurs probabilités d'origine | une erreur de mise en forme que nos propres scores enregistrés ne verraient pas |
+| **Cas critiques de l'énoncé** (`test_api.py`) | champ obligatoire manquant, revenu de 0 et âge de -5 ans, texte à la place d'un nombre → `422` sur le bon champ, avec le bon type d'erreur | une demande invalide qui atteindrait le modèle |
+| **Autres règles du contrat** (`test_api.py`) | un cas refusé par règle (veille des 18 ans, 1,5 enfant, `NaN`, `Infinity`, clé inconnue, modalité inconnue, `null` interdit) et des cas acceptés aux limites (18 ans pile, `null` permis, `2.0` enfants…) | une règle qui ne serait plus appliquée, ou trop sévère |
+| **Erreurs** (`test_api.py`) | format des `422`, `404` et `405` en JSON, `500` sans aucun détail technique et retrouvable dans le journal | une fuite d'informations internes ; une erreur du client déguisée en panne |
+| **Chargement unique** (`test_api.py`) | un seul chargement, au démarrage, avant toute demande ; démarrage refusé sans modèle | un rechargement à chaque demande (exigence de l'énoncé) |
+| **Documentation** (`test_api.py`) | chaque exemple publié dans Swagger, envoyé tel quel, donne le résultat annoncé | une démo qui échoue au premier clic |
+
+Le test de **justesse** utilise des données du projet précédent, qui ne sont pas dans ce dépôt :
+il tourne sur le poste où elles se trouvent, et il est sauté (« skipped ») ailleurs, notamment
+dans le pipeline CI/CD. Tous les autres tests n'utilisent que des fichiers du dépôt.
+
+**Les tests ont été eux-mêmes vérifiés** : chaque groupe a été confronté à une erreur introduite
+volontairement dans le code (par exemple `>` à la place de `≥`, ou un rechargement du modèle à
+chaque demande), et le test attendu a bien échoué. Ils ont aussi trouvé deux vrais défauts,
+corrigés depuis : une demande contenant `NaN` obtenait une erreur `500` au lieu de `422`, et les
+exemples publiés dans Swagger perdaient leurs valeurs `null`, ce qui les faisait refuser.
 
 ---
 
@@ -151,6 +302,20 @@ fichiers du modèle par des chemins absolus. L'export ne fonctionne donc que sur
 trouve ce registre. En entreprise, le registre serait hébergé sur un serveur partagé, avec un
 stockage distant des artefacts : l'export pourrait alors devenir une étape du pipeline CI/CD.
 
+### Régénérer le contrat d'entrée
+
+À faire si une règle change, ou si le modèle est réexporté (un test le signale alors : l'empreinte
+des métadonnées ne correspond plus).
+
+```bash
+uv run python -m scripts.generer_contrat --reference ../Projet_6/data/processed/jeu_prepare.parquet
+```
+
+Le script lit le jeu d'entraînement préparé du projet précédent, vérifie qu'aucun de ses clients
+n'est refusé par le contrat, vérifie les trois exemples, et n'écrit `modele/contrat_entree.json`
+**que si tout est correct**. L'option `-m` est nécessaire : elle permet au script de trouver le
+paquet `api/`, dont il réutilise la mise en forme des données.
+
 ---
 
 ## Stratégie de branches
@@ -162,5 +327,6 @@ Le dépôt suit **GitHub Flow** :
   (`feat/…`, `fix/…`, `test/…`, `ci/…`, `docs/…`, `chore/…`, `perf/…`, `refactor/…`) ;
 - il rejoint `main` par une **pull request**, puis la branche est supprimée.
 
-Les tests automatiques sur chaque pull request et la protection de `main` (fusion impossible
-si les tests échouent) arriveront avec le pipeline CI/CD.
+Chaque changement arrive avec ses tests, dans la même pull request. Leur exécution automatique
+sur chaque pull request et la protection de `main` (fusion impossible si les tests échouent)
+arriveront avec le pipeline CI/CD.
