@@ -60,7 +60,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # 2. Installer uv, à la même version que sur le poste de développement
+      # 2. Sur macOS uniquement : installer libomp, la bibliothèque de calcul en
+      #    parallèle dont XGBoost a besoin. Sur Mac, elle n'est pas livrée avec le
+      #    paquet XGBoost (sous Linux et Windows, si). C'est le prérequis indiqué
+      #    dans le README pour les utilisateurs de Mac : le pipeline prouve qu'il suffit.
+      - name: Installer libomp (macOS)
+        if: runner.os == 'macOS'
+        run: brew install libomp
+
+      # 3. Installer uv, à la même version que sur le poste de développement
       #    (0.12.5), et Python 3.11.16, la version du projet.
       #    L'action est épinglée par l'empreinte complète de son commit (v10.4.2).
       - name: Installer uv et Python
@@ -69,14 +77,14 @@ jobs:
           version: "0.12.5"
           python-version: "3.11.16"
 
-      # 3. Installer le projet avec EXACTEMENT les versions de uv.lock.
+      # 4. Installer le projet avec EXACTEMENT les versions de uv.lock.
       #    --locked : si uv.lock ne correspond plus à pyproject.toml, uv s'arrête
       #    en erreur au lieu de recalculer les versions en silence.
       #    Les outils de développement (pytest…) sont installés aussi.
       - name: Installer les dépendances (uv.lock)
         run: uv sync --locked
 
-      # 4. Lancer tous les tests, avec la mesure de la couverture.
+      # 5. Lancer tous les tests, avec la mesure de la couverture.
       #    Le seuil minimal (95 %, branches comprises) est lu dans pyproject.toml :
       #    en dessous, la commande échoue et le job devient rouge.
       - name: Lancer les tests et mesurer la couverture
