@@ -29,7 +29,7 @@ requires-python = ">=3.11,<3.12"
 #   - xgboost : charge et exécute le modèle, enregistré au format natif. Sous Linux
 #     (image Docker, pipeline), on installe la variante `xgboost-cpu` : même version,
 #     même bibliothèque, sans la prise en charge des cartes graphiques (GPU) ni la
-#     bibliothèque NVIDIA qu'elle entraîne (environ 470 Mo inutiles). Cette variante
+#     bibliothèque NVIDIA qu'elle entraîne (environ 460 Mo inutiles). Cette variante
 #     n'existe pas pour macOS, où `xgboost` est déjà sans GPU : d'où deux lignes ;
 #   - pandas  : reconstruit les colonnes catégorielles attendues par le modèle ;
 #   - numpy   : calcul numérique sous-jacent ;
