@@ -1,0 +1,158 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Pipeline CI/CD du projet
+#
+# Première version : l'intégration continue (CI). À chaque push sur `main` et à
+# chaque pull request vers `main`, GitHub installe le projet sur des machines
+# neuves (Linux, Windows et macOS) et lance tous les tests automatisés, avec le
+# seuil de couverture défini dans pyproject.toml. Puis il fait un « essai réel » :
+# il lance le vrai serveur et l'appelle avec les commandes du README, comme le
+# ferait une personne qui découvre le dépôt.
+#
+# Les étapes suivantes (construction de l'image Docker, déploiement) seront
+# ajoutées ici comme des jobs séparés, qui ne démarreront que si les tests sont
+# verts (`needs: tests`).
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: Pipeline CI/CD
+
+# ── Déclencheurs ─────────────────────────────────────────────────────────────
+# - push sur main : chaque fusion (ou envoi direct) sur la branche principale ;
+# - pull_request vers main : chaque PR ouverte ou mise à jour est vérifiée
+#   AVANT d'être fusionnée.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# ── Droits minimaux ──────────────────────────────────────────────────────────
+# Le jeton fourni par GitHub au pipeline peut seulement LIRE le code du dépôt.
+# Le pipeline n'a besoin de rien d'autre pour lancer les tests.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # Nom affiché sur GitHub, par exemple « Tests (windows-latest) ».
+    name: Tests (${{ matrix.systeme }})
+
+    strategy:
+      # Chaque système va jusqu'au bout, même si un autre échoue :
+      # on sait ainsi précisément sur quels systèmes le projet fonctionne.
+      fail-fast: false
+      matrix:
+        # Les trois systèmes sur lesquels le projet peut être installé.
+        systeme: [ubuntu-latest, windows-latest, macos-latest]
+
+    # Une machine neuve par système de la liste ci-dessus.
+    runs-on: ${{ matrix.systeme }}
+
+    # Garde-fou : un job bloqué est arrêté au bout de 15 minutes
+    # (sans cette ligne, GitHub attend jusqu'à 6 heures).
+    timeout-minutes: 15
+
+    steps:
+      # 1. Récupérer le code du dépôt.
+      #    L'action est épinglée par l'empreinte complète de son commit (v7.0.1) :
+      #    ce code-là, et aucun autre, sera exécuté.
+      #    persist-credentials: false → le jeton n'est pas laissé dans la
+      #    configuration git de la machine, puisque le pipeline ne pousse rien.
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 2. Sur macOS uniquement : installer libomp, la bibliothèque de calcul en
+      #    parallèle dont XGBoost a besoin. Sur Mac, elle n'est pas livrée avec le
+      #    paquet XGBoost (sous Linux et Windows, si). C'est le prérequis indiqué
+      #    dans le README pour les utilisateurs de Mac : le pipeline prouve qu'il suffit.
+      - name: Installer libomp (macOS)
+        if: runner.os == 'macOS'
+        run: brew install libomp
+
+      # 3. Installer uv, à la même version que sur le poste de développement
+      #    (0.12.5), et Python 3.11.16, la version du projet.
+      #    L'action est épinglée par l'empreinte complète de son commit (v10.4.2).
+      - name: Installer uv et Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          python-version: "3.11.16"
+
+      # 4. Installer le projet avec EXACTEMENT les versions de uv.lock.
+      #    --locked : si uv.lock ne correspond plus à pyproject.toml, uv s'arrête
+      #    en erreur au lieu de recalculer les versions en silence.
+      #    Les outils de développement (pytest…) sont installés aussi.
+      - name: Installer les dépendances (uv.lock)
+        run: uv sync --locked
+
+      # 5. Lancer tous les tests, avec la mesure de la couverture.
+      #    Le seuil minimal (95 %, branches comprises) est lu dans pyproject.toml :
+      #    en dessous, la commande échoue et le job devient rouge.
+      - name: Lancer les tests et mesurer la couverture
+        run: uv run pytest --cov
+
+      # 6. Essai réel du serveur.
+      #    Les tests ci-dessus appellent l'API EN MÉMOIRE (client de test de
+      #    FastAPI) : ils ne lancent jamais le vrai serveur. Cette étape refait le
+      #    parcours exact du README : lancer le serveur, puis lui envoyer l'exemple
+      #    « crédit accordé » avec la commande indiquée pour ce système.
+      #    Elle vérifie que le modèle est chargé une seule fois, au démarrage, et
+      #    que la réponse annonce la décision attendue.
+      #
+      #    Version Linux et macOS, dans bash.
+      - name: Essai réel du serveur (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          # Lancer le vrai serveur en arrière-plan, avec la commande du README.
+          # Son journal est écrit dans un fichier, affiché plus bas.
+          uv run uvicorn api.main:app > serveur.log 2>&1 &
+
+          # Attendre qu'il réponde sur /health (60 secondes au plus).
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/health > /dev/null && break
+            sleep 1
+          done
+
+          # Envoyer l'exemple « crédit accordé » avec la commande du README, telle quelle.
+          reponse=$(uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['demande']))" \
+            | curl -s -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @-) || true
+
+          echo "Journal du serveur :"
+          cat serveur.log
+          echo "$reponse"
+
+          # Vérifications : une seule ligne de chargement, et la décision attendue.
+          test "$(grep -c 'scoring-credit v1 charg' serveur.log)" -eq 1
+          echo "$reponse" | grep -q '"decision":"accorde"'
+
+      #    Version Windows, dans Windows PowerShell : l'interpréteur installé par
+      #    défaut sur Windows 10 et 11, donc celui qu'aura une personne sous Windows.
+      - name: Essai réel du serveur (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        timeout-minutes: 3
+        run: |
+          # Lancer le vrai serveur en arrière-plan, avec la commande du README.
+          # Ses sorties sont écrites dans des fichiers ; le journal est affiché plus bas.
+          Start-Process -FilePath uv -ArgumentList "run", "uvicorn", "api.main:app" -NoNewWindow -RedirectStandardOutput serveur-sortie.log -RedirectStandardError serveur.log
+
+          # Attendre qu'il réponde sur /health (60 secondes au plus).
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-RestMethod http://127.0.0.1:8000/health | Out-Null; break }
+            catch { Start-Sleep -Seconds 1 }
+          }
+
+          # Envoyer l'exemple « crédit accordé » avec les commandes du README pour Windows, telles quelles.
+          $demande = uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['demande']))"
+          $reponse = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/predict -ContentType "application/json" -Body $demande
+
+          Write-Output "Journal du serveur :"
+          Get-Content serveur.log
+          $reponse | Format-List
+
+          # Vérifications : une seule ligne de chargement, et la décision attendue.
+          if ((Select-String -Path serveur.log -Pattern "scoring-credit v1 charg").Count -ne 1) { exit 1 }
+          if ($reponse.decision -ne "accorde") { exit 1 }
