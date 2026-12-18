@@ -1,0 +1,10 @@
+# Fins de ligne : tous les fichiers texte sont récupérés avec des fins de ligne Unix (LF),
+# sur tous les systèmes, Windows compris.
+#
+# Pourquoi : par défaut, Git pour Windows convertit les fins de ligne (LF → CRLF) quand il
+# récupère les fichiers. Le contenu reste lisible, mais les octets changent. Or un test
+# vérifie l'empreinte SHA-256 de modele/metadonnees.json, octet par octet : sans cette
+# règle, il échoue sous Windows. Avec elle, chaque fichier du dépôt est identique partout.
+#
+# « text=auto » : git reconnaît lui-même les fichiers binaires (images…), jamais convertis.
+* text=auto eol=lf
