@@ -21,7 +21,7 @@ Ce dépôt met ce modèle en production :
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
-| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API et tests faits ; Docker, CI/CD et déploiement à venir |
+| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests et pipeline de tests (Linux, Windows, macOS) faits ; Docker et déploiement à venir |
 | 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
@@ -140,10 +140,11 @@ scripts/            ← export du modèle, génération du contrat ; simulation 
 notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
 monitoring/         ← tableau de bord                                 (à venir)
 rapports/           ← figures, captures, rapport d'optimisation       (à venir)
-.github/workflows/  ← pipeline CI/CD                                  (à venir)
+.github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS
 donnees/            ← journaux de production, données de référence (non versionné)
 pyproject.toml      ← dépendances déclarées (production / développement), réglages des tests
 uv.lock             ← versions exactes, pour un environnement reproductible
+.gitattributes      ← fins de ligne identiques sur tous les systèmes
 ```
 
 Le module `api/modele.py` ne dépend pas de FastAPI : on peut le tester et le profiler seul. Il
@@ -156,6 +157,18 @@ contient la **seule** mise en forme des données du projet ; le script du contra
 Prérequis : [uv](https://docs.astral.sh/uv/), le gestionnaire d'environnements Python utilisé
 par le projet. Il installe lui-même Python 3.11 s'il est absent.
 
+Selon le système, XGBoost a aussi besoin d'une bibliothèque de calcul en parallèle (OpenMP) :
+
+| Système | À installer en plus | Vérifié par le pipeline CI/CD |
+|---|---|---|
+| Linux | rien : la bibliothèque est livrée avec XGBoost | ✅ |
+| macOS | `brew install libomp` (avec [Homebrew](https://brew.sh)) | ✅ sur un Mac neuf |
+| Windows | le [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist), présent sur la plupart des PC | ⚠️ en partie : la machine Windows du pipeline l'a déjà, le cas d'un PC qui ne l'a pas n'est donc pas testé |
+
+Sans cette bibliothèque, l'API ne démarre pas et XGBoost l'indique : `XGBoost Library
+(libxgboost.dylib) could not be loaded` sur Mac, `XGBoost Library (xgboost.dll) could not be
+loaded` sous Windows.
+
 ```bash
 git clone https://github.com/Isydoria/projet-8-deploiement-scoring.git
 cd projet-8-deploiement-scoring
@@ -165,7 +178,11 @@ uv sync --no-dev   # production seule : ce qu'installera l'image Docker
 ```
 
 `uv.lock` fige la version exacte de chaque paquet : tout le monde obtient le même
-environnement, sur un poste, dans le pipeline CI/CD ou dans l'image Docker.
+environnement, sur un poste, dans le pipeline CI/CD ou dans l'image Docker. Une seule différence
+selon le système : XGBoost 3.2.0 est installé sous le nom `xgboost` sur macOS, et sous le nom
+`xgboost-cpu` sous Linux et Windows, une variante sans prise en charge des cartes graphiques qui,
+sous Linux, évite de télécharger environ 460 Mo inutiles. Les scores sont identiques au dernier
+chiffre près sur les trois systèmes (vérifié par le pipeline).
 
 ---
 
@@ -198,13 +215,26 @@ un exemple dans la liste (crédit accordé, crédit refusé, demande invalide), 
 
 ### L'appeler depuis un terminal
 
-Depuis la racine du dépôt, avec le serveur lancé dans un autre terminal. La première ligne
-extrait l'exemple « crédit accordé » du contrat d'entrée ; `curl` l'envoie tel quel (`-d @-`).
+Depuis la racine du dépôt, avec le serveur lancé dans un autre terminal. La commande Python
+extrait l'exemple « crédit accordé » du contrat d'entrée, puis il est envoyé tel quel à l'API.
+
+**macOS et Linux** (bash, zsh) :
 
 ```bash
-uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json'))['exemples']['accorde']['demande']))" \
+uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['demande']))" \
   | curl -s -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @-
 ```
+
+**Windows** (PowerShell) :
+
+```powershell
+$demande = uv run python -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['demande']))"
+$reponse = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/predict -ContentType "application/json" -Body $demande
+$reponse
+```
+
+Ces commandes sont celles qu'exécute le pipeline CI/CD, sur chaque système, après avoir lancé le
+vrai serveur (voir [Le pipeline CI/CD](#le-pipeline-cicd)).
 
 Réponse :
 
@@ -250,8 +280,8 @@ uv run pytest --cov    # lance les tests et mesure la couverture du code de l'AP
 ```
 
 La couverture est mesurée sur `api/`, **branches comprises** (chaque `if` parcouru dans les deux
-sens). En dessous de **95 %**, la commande échoue : c'est ce qui bloquera une fusion dans le
-pipeline CI/CD. Couverture actuelle : 100 %.
+sens). En dessous de **95 %**, la commande échoue, et le pipeline CI/CD devient rouge.
+Couverture actuelle : 100 %.
 
 ### Ce que vérifie chaque groupe de tests
 
@@ -276,6 +306,50 @@ volontairement dans le code (par exemple `>` à la place de `≥`, ou un recharg
 chaque demande), et le test attendu a bien échoué. Ils ont aussi trouvé deux vrais défauts,
 corrigés depuis : une demande contenant `NaN` obtenait une erreur `500` au lieu de `422`, et les
 exemples publiés dans Swagger perdaient leurs valeurs `null`, ce qui les faisait refuser.
+
+---
+
+## Le pipeline CI/CD
+
+Le pipeline est décrit dans `.github/workflows/pipeline.yml` (GitHub Actions).
+
+- **Quand** : à chaque push sur `main` et à chaque pull request vers `main`.
+- **Où** : sur trois machines **neuves**, en parallèle : Linux, Windows et macOS. Chacune ne
+  connaît que le contenu du dépôt : si elle réussit, le projet ne dépend de rien qui se trouverait
+  seulement sur un poste de développement.
+- **Où lire le résultat** : sur chaque pull request (une coche par système), et dans l'onglet
+  *Actions* du dépôt.
+
+Sur chaque machine :
+
+| Étape | Commande | Échoue si… |
+|---|---|---|
+| Récupérer le code | `actions/checkout` | |
+| Installer libomp (macOS seulement) | `brew install libomp` | |
+| Installer uv 0.12.5 et Python 3.11.16 | `astral-sh/setup-uv` | |
+| Installer exactement les versions du verrou | `uv sync --locked` | `uv.lock` ne correspond plus à `pyproject.toml` |
+| Lancer les tests et mesurer la couverture | `uv run pytest --cov` | un test échoue, ou la couverture passe sous 95 % |
+| **Essai réel** : lancer le vrai serveur, l'appeler avec les commandes de ce README | `uv run uvicorn api.main:app`, puis `curl` ou PowerShell | le serveur ne démarre pas, le modèle est chargé plus d'une fois, ou la réponse n'est pas « accorde » |
+
+L'essai réel complète les tests : ceux-ci appellent l'API **en mémoire**, alors que l'essai lance
+le serveur comme le ferait une personne qui découvre le dépôt.
+
+**Sécurité** : le pipeline ne peut que lire le dépôt (`contents: read`) ; les actions utilisées
+sont épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code ne puisse être
+exécuté à leur place ; le jeton d'accès n'est pas conservé sur la machine ; chaque machine est
+arrêtée au bout de 15 minutes au plus.
+
+**Ce qu'il a déjà trouvé.** Dès son premier passage, le pipeline a révélé deux problèmes
+invisibles sur le poste de développement :
+
+- sous Windows, git convertissait les fins de ligne en récupérant les fichiers, ce qui changeait
+  l'empreinte SHA-256 de `modele/metadonnees.json`. Corrigé à la source par `.gitattributes`, ce
+  qui vaut pour tout clone du dépôt ;
+- sur un Mac neuf, XGBoost ne se chargeait pas faute de libomp. Le prérequis est désormais
+  indiqué dans [Installation](#installation), et le pipeline prouve qu'il suffit.
+
+**À venir** : la construction de l'image Docker, puis le déploiement, qui ne démarreront que si les
+tests sont verts ; la protection de `main`, qui rendra la fusion impossible si le pipeline est rouge.
 
 ---
 
@@ -327,6 +401,6 @@ Le dépôt suit **GitHub Flow** :
   (`feat/…`, `fix/…`, `test/…`, `ci/…`, `docs/…`, `chore/…`, `perf/…`, `refactor/…`) ;
 - il rejoint `main` par une **pull request**, puis la branche est supprimée.
 
-Chaque changement arrive avec ses tests, dans la même pull request. Leur exécution automatique
-sur chaque pull request et la protection de `main` (fusion impossible si les tests échouent)
-arriveront avec le pipeline CI/CD.
+Chaque changement arrive avec ses tests, dans la même pull request, et le pipeline CI/CD les
+exécute automatiquement sur chaque pull request. La protection de `main` (fusion impossible si le
+pipeline est rouge) est à venir.
