@@ -28,12 +28,17 @@ requires-python = ">=3.11,<3.12"
 # l'image Docker.
 #   - xgboost : charge et exécute le modèle, enregistré au format natif ;
 #   - pandas  : reconstruit les colonnes catégorielles attendues par le modèle ;
-#   - numpy   : calcul numérique sous-jacent.
-# Versions identiques au Projet 6 : c'est avec elles que la non-régression est
-# prouvée. Les changer impose de relancer ce contrôle.
+#   - numpy   : calcul numérique sous-jacent ;
+#   - fastapi : construit l'API (routes, validation des entrées, documentation Swagger) ;
+#   - uvicorn : le serveur qui reçoit les requêtes HTTP et les transmet à l'API.
+# Versions de xgboost, pandas et numpy identiques au Projet 6 : c'est avec elles
+# que la non-régression est prouvée. Les changer impose de relancer ce contrôle.
+# fastapi et uvicorn sont figés eux aussi, pour que l'image soit reproductible.
 dependencies = [
+    "fastapi==0.166.0",
     "numpy==2.4.6",
     "pandas==2.3.3",
+    "uvicorn==0.56.0",
     "xgboost==3.2.0",
 ]
 
@@ -49,12 +54,19 @@ dependencies = [
 #     du projet, depuis VS Code ou Jupyter.
 #   - pyarrow : lit les fichiers parquet (jeu d'entraînement de référence), dans les
 #     notebooks et dans scripts/generer_contrat.py.
+#   - pytest : lance les tests automatiques (tests/) ;
+#   - pytest-cov : mesure la couverture du code par les tests (`pytest --cov=api`) ;
+#   - httpx2 : permet au client de test de FastAPI d'envoyer des requêtes à l'API en
+#     mémoire, sans démarrer de serveur. Recommandé par Starlette à la place de httpx.
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
+    "httpx2>=2.18.1",
     "ipykernel>=7.4.0",
     "mlflow==3.15.1",
     "pyarrow>=25.0.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "scikit-learn==1.9.0",
 ]
 
@@ -64,3 +76,28 @@ dev = [
 # dépendances.
 [tool.uv]
 package = false
+
+# Configuration de pytest.
+#   - testpaths : les tests sont dans tests/ ;
+#   - pythonpath : pytest cherche aussi les modules à la RACINE du dépôt. Sans cette
+#     ligne, `uv run pytest` ne trouve pas le paquet api/ (pytest commence sa recherche
+#     dans tests/), et il faudrait taper `python -m pytest`.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+# Mesure de la couverture, lancée par `uv run pytest --cov` (dans le pipeline notamment).
+#   - source : on mesure le code de l'API (api/), pas les tests eux-mêmes ;
+#   - branch : on vérifie aussi que chaque `if` a été parcouru dans les deux sens ;
+#   - fail_under : en dessous de 95 %, la commande échoue, et le pipeline avec elle.
+#     Assez haut pour qu'un code ajouté sans ses tests se voie, sans obliger à écrire
+#     des tests seulement pour « toucher » des lignes.
+# Un simple `uv run pytest` ne mesure rien : lancer un seul fichier de tests sur son
+# poste ne doit pas échouer au seuil.
+[tool.coverage.run]
+source = ["api"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
