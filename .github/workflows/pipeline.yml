@@ -160,18 +160,32 @@ jobs:
           if ((Select-String -Path serveur.log -Pattern "scoring-credit v1 charg").Count -ne 1) { exit 1 }
           if ($reponse.decision -ne "accorde") { exit 1 }
 
-  # ── Construction et essai de l'image Docker ────────────────────────────────
+  # ── Construction, essai et publication de l'image Docker ───────────────────
   # needs: tests → ce job ne démarre que si les trois jobs « tests » sont verts.
   # Il tourne sur Linux : l'image construite est donc celle des serveurs les plus
   # courants (processeurs amd64), comme sur la plupart des plateformes de
-  # déploiement. Pour l'instant, l'image n'est envoyée nulle part : ce job prouve
-  # qu'on sait la construire et qu'elle fonctionne. Sa publication viendra avec
-  # le déploiement.
+  # déploiement. Sur une pull request, il construit et essaie l'image. Après une
+  # fusion sur main, il publie en plus CETTE image, déjà essayée, sur GitHub
+  # Container Registry : l'image publiée est exactement l'image testée.
   image:
     name: Image Docker
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    # Droits du jeton pour CE job : lire le code, et publier l'image sur GitHub
+    # Container Registry (packages: write). Les droits ne peuvent pas varier selon
+    # l'événement : ils valent aussi sur les pull requests, où l'étape de
+    # publication est sautée. Une pull request venant d'un autre compte reçoit de
+    # toute façon un jeton en lecture seule.
+    permissions:
+      contents: read
+      packages: write
+
+    # L'empreinte de l'image publiée, transmise aux jobs suivants : c'est elle
+    # que le déploiement utilisera.
+    outputs:
+      empreinte: ${{ steps.publication.outputs.empreinte }}
 
     steps:
       # 1. Récupérer le code (même action, même empreinte que le job « tests »).
@@ -220,3 +234,64 @@ jobs:
           # Vérifications : une seule ligne de chargement, et la décision attendue.
           test "$(docker logs essai 2>&1 | grep -c 'scoring-credit v1 charg')" -eq 1
           echo "$reponse" | grep -q '"decision":"accorde"'
+
+      # 5. Le conteneur respecte la variable PORT, comme l'exigent les plateformes
+      #    de déploiement (Render indique PORT=10000 par défaut), et s'arrête
+      #    proprement quand on le lui demande.
+      - name: Essai avec la variable PORT et arrêt propre
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          # Lancer le conteneur avec PORT=10000 : l'API doit écouter sur ce port.
+          docker run -d --name essai-port -e PORT=10000 -p 10000:10000 scoring-credit
+
+          # Attendre qu'il réponde sur /health, port 10000 (60 secondes au plus).
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:10000/health > /dev/null && break
+            sleep 1
+          done
+          docker logs essai-port 2>&1
+          curl -sf http://127.0.0.1:10000/health
+
+          # Arrêt propre : uvicorn, processus n° 1 grâce à « exec », doit s'arrêter
+          # seul (code 0) et vite. Sans « exec », Docker le tuerait de force au bout
+          # de 10 secondes (code 137).
+          debut=$(date +%s)
+          docker stop essai-port
+          duree=$(( $(date +%s) - debut ))
+          code=$(docker inspect essai-port --format '{{.State.ExitCode}}')
+          echo "Arrêt en ${duree} s, code de sortie ${code}"
+          test "$code" -eq 0
+          test "$duree" -lt 5
+
+      # 6. Publier l'image, SEULEMENT après une fusion sur main (jamais depuis une
+      #    pull request). C'est l'image construite et essayée par les étapes
+      #    précédentes, sur cette même machine.
+      #    Le jeton automatique du pipeline est transmis par une variable
+      #    d'environnement, jamais écrit dans la commande elle-même.
+      - name: Publier l'image (main seulement)
+        id: publication
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          IMAGE: ghcr.io/isydoria/projet-8-deploiement-scoring
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+          COMPTE: ${{ github.actor }}
+        run: |
+          # Se connecter au registre d'images de GitHub.
+          echo "$JETON" | docker login ghcr.io --username "$COMPTE" --password-stdin
+
+          # Deux étiquettes pour la même image : le commit (traçabilité) et latest
+          # (pour lancer la dernière version sans la construire).
+          etiquette="sha-${GITHUB_SHA::7}"
+          docker tag scoring-credit "$IMAGE:$etiquette"
+          docker tag scoring-credit "$IMAGE:latest"
+          docker push "$IMAGE:$etiquette"
+          docker push "$IMAGE:latest"
+
+          # L'empreinte de l'image publiée, lue dans le registre : elle désigne ce
+          # contenu exact, pour toujours. C'est elle que le déploiement utilisera.
+          empreinte=$(docker buildx imagetools inspect "$IMAGE:$etiquette" --format '{{json .Manifest}}' | python3 -c "import json, sys; print(json.load(sys.stdin)['digest'])")
+          echo "Image publiée : $IMAGE:$etiquette"
+          echo "Empreinte     : $IMAGE@$empreinte"
+          echo "empreinte=$IMAGE@$empreinte" >> "$GITHUB_OUTPUT"

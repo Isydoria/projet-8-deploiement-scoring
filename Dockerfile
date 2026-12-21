@@ -76,10 +76,20 @@ COPY modele/ ./modele/
 
 USER scoring
 
-# Le port sur lequel l'API écoute (indication pour qui lance le conteneur).
+# Le port d'écoute par défaut (indication pour qui lance le conteneur).
 EXPOSE 8000
 
 # Un seul processus uvicorn : une seule copie du modèle en mémoire.
 # --host 0.0.0.0 : écouter sur toutes les interfaces du conteneur. Avec
 # 127.0.0.1, l'API ne serait joignable que depuis l'intérieur du conteneur.
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+#
+# Le port : celui de la variable d'environnement PORT si elle existe, 8000
+# sinon. Les plateformes de déploiement (Render, Google Cloud Run, Heroku…)
+# indiquent ainsi à chaque service le port sur lequel il doit écouter.
+# - La commande passe par un petit shell (sh -c), seul capable de lire PORT et
+#   d'appliquer la valeur par défaut ${PORT:-8000} ;
+# - « exec » REMPLACE ce shell par uvicorn : uvicorn reste le processus n° 1 du
+#   conteneur et reçoit directement la demande d'arrêt (docker stop, ou la
+#   plateforme lors d'un redéploiement). Sans « exec », le shell la recevrait
+#   et uvicorn serait tué de force au bout de 10 secondes.
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
