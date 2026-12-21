@@ -289,6 +289,18 @@ L'API répond alors sur http://127.0.0.1:8000, exactement comme lancée sans Doc
 `/docs`, mêmes commandes d'appel (voir [L'appeler depuis un terminal](#lappeler-depuis-un-terminal)).
 Ces deux commandes s'écrivent de la même façon dans PowerShell.
 
+**Sans rien construire** : le pipeline publie l'image de chaque version de `main` sur GitHub
+Container Registry, en accès public. Elle se télécharge et se lance directement :
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/isydoria/projet-8-deploiement-scoring:latest
+```
+
+**Le port** : l'API écoute sur le port indiqué par la variable d'environnement `PORT`, ou sur
+8000 si elle n'existe pas. C'est la convention des plateformes de déploiement, qui indiquent ainsi
+à chaque service son port. Par exemple, `docker run --rm -e PORT=9000 -p 9000:9000 scoring-credit`
+fait écouter l'API sur le port 9000.
+
 ### Ce que contient l'image
 
 | Choix | Pourquoi |
@@ -298,7 +310,8 @@ Ces deux commandes s'écrivent de la même façon dans PowerShell.
 | `uv sync --locked --no-dev` | les dépendances de production seulement, aux versions exactes de `uv.lock` |
 | Images de base **épinglées par empreinte** (`python:3.11.16-slim@sha256:…`) | l'image testée est exactement celle qui sera déployée ; une mise à jour se fait volontairement, en changeant l'empreinte |
 | Utilisateur **sans privilèges** (`scoring`) | si l'API était compromise, l'attaquant n'aurait pas les droits d'administrateur du conteneur ; l'API ne peut pas modifier le modèle |
-| **Un seul processus** uvicorn, sur `0.0.0.0:8000` | une seule copie du modèle en mémoire ; `0.0.0.0` rend l'API joignable depuis l'extérieur du conteneur |
+| **Un seul processus** uvicorn, sur `0.0.0.0`, port `PORT` (8000 par défaut) | une seule copie du modèle en mémoire ; `0.0.0.0` rend l'API joignable depuis l'extérieur du conteneur |
+| Lancement par `exec` | uvicorn reste le processus n° 1 du conteneur et s'arrête proprement quand on le lui demande. Sans `exec`, il était tué de force au bout de 10 secondes (vérifié) |
 
 ### Mesures
 
@@ -383,15 +396,19 @@ le serveur comme le ferait une personne qui découvre le dépôt.
 | Construire l'image | `docker build -t scoring-credit .` | la construction échoue (par exemple, `uv.lock` plus à jour) |
 | Afficher sa taille | `docker image inspect`, `docker image ls` | |
 | **Essai réel du conteneur** : le lancer, puis lui envoyer l'exemple « crédit accordé » | `docker run -p 8000:8000 scoring-credit`, puis `curl` | le conteneur ne répond pas, le modèle est chargé plus d'une fois, ou la réponse n'est pas « accorde » |
+| **Essai avec la variable `PORT`** et arrêt | `docker run -e PORT=10000 …`, puis `docker stop` | l'API n'écoute pas sur le port demandé, ou ne s'arrête pas proprement (code 0, en moins de 5 s) |
+| **Publication** (après une fusion sur `main` seulement) | `docker push` vers `ghcr.io/isydoria/projet-8-deploiement-scoring`, étiquettes `sha-<commit>` et `latest` | le registre refuse l'image |
 
 Cette image est construite pour les processeurs amd64, ceux de la plupart des plateformes de
-déploiement. Pour l'instant, elle n'est envoyée nulle part : le job prouve qu'on sait la construire
-et qu'elle fonctionne.
+déploiement. Sur une pull request, le job la construit et l'essaie. Après une fusion sur `main`, il
+publie **cette même image**, déjà essayée, et transmet son **empreinte** (`sha256:…`), qui la
+désigne de façon unique et définitive : c'est elle que le déploiement utilisera.
 
-**Sécurité** : le pipeline ne peut que lire le dépôt (`contents: read`) ; les actions utilisées
-sont épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code ne puisse être
-exécuté à leur place ; le jeton d'accès n'est pas conservé sur la machine ; chaque machine est
-arrêtée au bout de 15 minutes au plus.
+**Sécurité** : le pipeline ne peut que lire le dépôt (`contents: read`), sauf le job « Image
+Docker », qui a aussi le droit de publier l'image (`packages: write`) ; les actions utilisées sont
+épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code ne puisse être exécuté
+à leur place ; le jeton d'accès n'est pas conservé sur la machine ; chaque machine est arrêtée au
+bout de 15 minutes au plus.
 
 **Ce qu'il a déjà trouvé.** Dès son premier passage, le pipeline a révélé deux problèmes
 invisibles sur le poste de développement :
