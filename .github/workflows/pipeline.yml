@@ -1,16 +1,19 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Pipeline CI/CD du projet
 #
-# Première version : l'intégration continue (CI). À chaque push sur `main` et à
-# chaque pull request vers `main`, GitHub installe le projet sur des machines
-# neuves (Linux, Windows et macOS) et lance tous les tests automatisés, avec le
-# seuil de couverture défini dans pyproject.toml. Puis il fait un « essai réel » :
-# il lance le vrai serveur et l'appelle avec les commandes du README, comme le
-# ferait une personne qui découvre le dépôt.
+# À chaque push sur `main` et à chaque pull request vers `main` :
 #
-# Les étapes suivantes (construction de l'image Docker, déploiement) seront
-# ajoutées ici comme des jobs séparés, qui ne démarreront que si les tests sont
-# verts (`needs: tests`).
+# 1. job « tests » : GitHub installe le projet sur des machines neuves (Linux,
+#    Windows et macOS) et lance tous les tests automatisés, avec le seuil de
+#    couverture défini dans pyproject.toml. Puis il fait un « essai réel » : il
+#    lance le vrai serveur et l'appelle avec les commandes du README, comme le
+#    ferait une personne qui découvre le dépôt ;
+# 2. job « image » : SEULEMENT si les tests sont verts sur les trois systèmes,
+#    GitHub construit l'image Docker de l'API, puis lance le conteneur et
+#    l'appelle de la même façon.
+#
+# Le déploiement sera ajouté ensuite, comme un job qui ne démarrera que si
+# l'image est construite et fonctionne.
 # ─────────────────────────────────────────────────────────────────────────────
 
 name: Pipeline CI/CD
@@ -156,3 +159,64 @@ jobs:
           # Vérifications : une seule ligne de chargement, et la décision attendue.
           if ((Select-String -Path serveur.log -Pattern "scoring-credit v1 charg").Count -ne 1) { exit 1 }
           if ($reponse.decision -ne "accorde") { exit 1 }
+
+  # ── Construction et essai de l'image Docker ────────────────────────────────
+  # needs: tests → ce job ne démarre que si les trois jobs « tests » sont verts.
+  # Il tourne sur Linux : l'image construite est donc celle des serveurs les plus
+  # courants (processeurs amd64), comme sur la plupart des plateformes de
+  # déploiement. Pour l'instant, l'image n'est envoyée nulle part : ce job prouve
+  # qu'on sait la construire et qu'elle fonctionne. Sa publication viendra avec
+  # le déploiement.
+  image:
+    name: Image Docker
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # 1. Récupérer le code (même action, même empreinte que le job « tests »).
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 2. Construire l'image avec la commande du README, telle quelle.
+      - name: Construire l'image
+        run: docker build -t scoring-credit .
+
+      # 3. Garder une trace de sa taille et de son architecture. La taille est
+      #    celle que donne le moteur Docker de la machine (selon son mode de
+      #    stockage, compressée ou non).
+      - name: Afficher la taille de l'image
+        run: |
+          docker image inspect scoring-credit --format 'Taille (docker image inspect) : {{.Size}} octets · architecture {{.Architecture}}'
+          docker image ls scoring-credit --format 'Taille (docker image ls) : {{.Size}}'
+
+      # 4. Essai réel du conteneur : le lancer avec la commande du README, puis
+      #    lui envoyer l'exemple « crédit accordé ».
+      - name: Essai réel du conteneur
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          # Lancer le conteneur en arrière-plan, avec la commande du README.
+          docker run -d --name essai -p 8000:8000 scoring-credit
+
+          # Attendre qu'il réponde sur /health (60 secondes au plus).
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/health > /dev/null && break
+            sleep 1
+          done
+
+          # Envoyer l'exemple « crédit accordé ». L'exemple est extrait du contrat
+          # avec le Python déjà présent sur la machine (bibliothèque standard
+          # seulement) : inutile d'installer tout le projet pour lire un JSON.
+          reponse=$(python3 -c "import json; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['demande']))" \
+            | curl -s -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @-) || true
+
+          echo "Journal du conteneur :"
+          docker logs essai 2>&1
+          echo "$reponse"
+
+          # Vérifications : une seule ligne de chargement, et la décision attendue.
+          test "$(docker logs essai 2>&1 | grep -c 'scoring-credit v1 charg')" -eq 1
+          echo "$reponse" | grep -q '"decision":"accorde"'
