@@ -348,8 +348,11 @@ invisibles sur le poste de développement :
 - sur un Mac neuf, XGBoost ne se chargeait pas faute de libomp. Le prérequis est désormais
   indiqué dans [Installation](#installation), et le pipeline prouve qu'il suffit.
 
+**Protection de `main`** : une pull request ne peut être fusionnée que si les trois machines sont
+vertes (voir [Stratégie de branches](#stratégie-de-branches)).
+
 **À venir** : la construction de l'image Docker, puis le déploiement, qui ne démarreront que si les
-tests sont verts ; la protection de `main`, qui rendra la fusion impossible si le pipeline est rouge.
+tests sont verts.
 
 ---
 
@@ -402,5 +405,16 @@ Le dépôt suit **GitHub Flow** :
 - il rejoint `main` par une **pull request**, puis la branche est supprimée.
 
 Chaque changement arrive avec ses tests, dans la même pull request, et le pipeline CI/CD les
-exécute automatiquement sur chaque pull request. La protection de `main` (fusion impossible si le
-pipeline est rouge) est à venir.
+exécute automatiquement sur chaque pull request.
+
+`main` est protégée par une règle GitHub,
+[« Protection de main »](https://github.com/Isydoria/projet-8-deploiement-scoring/rules/30104654),
+consultable par tous. Elle s'applique à tout le monde, propriétaire du dépôt comprise :
+
+- aucun push direct : tout changement passe par une pull request ;
+- la fusion n'est possible que si les trois jobs du pipeline (Linux, Windows, macOS) sont verts,
+  sur une branche à jour avec `main` ;
+- l'historique de `main` ne peut être ni réécrit ni supprimé ;
+- la fusion se fait uniquement par commit de fusion.
+
+Un push direct sur `main` est refusé par GitHub : « GH013: Repository rule violations found ».
