@@ -290,10 +290,24 @@ L'API répond alors sur http://127.0.0.1:8000, exactement comme lancée sans Doc
 Ces deux commandes s'écrivent de la même façon dans PowerShell.
 
 **Sans rien construire** : le pipeline publie l'image de chaque version de `main` sur GitHub
-Container Registry, en accès public. Elle se télécharge et se lance directement :
+Container Registry, en accès public. Elle est construite pour les processeurs **amd64** (Intel et
+AMD), ceux de la plupart des PC et des serveurs, et s'y lance directement :
 
 ```bash
 docker run --rm -p 8000:8000 ghcr.io/isydoria/projet-8-deploiement-scoring:latest
+```
+
+Sur une machine à processeur **arm64** (Mac Apple Silicon, PC ARM), cette commande échoue avec le
+message « no matching manifest for linux/arm64 ». Deux solutions :
+
+- **construire l'image soi-même** avec les deux commandes `docker build` et `docker run`
+  ci-dessus : on obtient une version arm64, native et rapide ;
+- ou **demander la version amd64**, que la machine fait alors tourner par émulation, environ
+  11 fois plus lentement (mesuré sur un Mac avec Colima, médiane de 20 requêtes : 0,23 s par
+  requête, contre 0,02 s pour la version native) :
+
+```bash
+docker run --rm --platform linux/amd64 -p 8000:8000 ghcr.io/isydoria/projet-8-deploiement-scoring:latest
 ```
 
 **Le port** : l'API écoute sur le port indiqué par la variable d'environnement `PORT`, ou sur
