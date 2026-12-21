@@ -21,7 +21,7 @@ Ce dépôt met ce modèle en production :
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
-| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests et pipeline de tests (Linux, Windows, macOS) faits ; Docker et déploiement à venir |
+| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests, pipeline (Linux, Windows, macOS) et image Docker faits ; déploiement à venir |
 | 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
@@ -140,8 +140,10 @@ scripts/            ← export du modèle, génération du contrat ; simulation 
 notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
 monitoring/         ← tableau de bord                                 (à venir)
 rapports/           ← figures, captures, rapport d'optimisation       (à venir)
-.github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS
+.github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS, puis image Docker
 donnees/            ← journaux de production, données de référence (non versionné)
+Dockerfile          ← image Docker de l'API (construction en deux étapes)
+.dockerignore       ← liste blanche des fichiers envoyés à Docker
 pyproject.toml      ← dépendances déclarées (production / développement), réglages des tests
 uv.lock             ← versions exactes, pour un environnement reproductible
 .gitattributes      ← fins de ligne identiques sur tous les systèmes
@@ -272,6 +274,46 @@ Exemple de réponse `422`, pour un revenu de 0 et un âge de -5 ans :
 
 ---
 
+## Lancer avec Docker
+
+Prérequis : [Docker](https://docs.docker.com/get-docker/) (Docker Desktop sous Windows et macOS,
+Docker Engine sous Linux). Ni uv, ni libomp, ni le Visual C++ Redistributable ne sont
+nécessaires : l'image contient son propre système Linux et tout ce dont l'API a besoin.
+
+```bash
+docker build -t scoring-credit .              # construire l'image
+docker run --rm -p 8000:8000 scoring-credit   # lancer l'API ; Ctrl + C pour l'arrêter
+```
+
+L'API répond alors sur http://127.0.0.1:8000, exactement comme lancée sans Docker : même page
+`/docs`, mêmes commandes d'appel (voir [L'appeler depuis un terminal](#lappeler-depuis-un-terminal)).
+Ces deux commandes s'écrivent de la même façon dans PowerShell.
+
+### Ce que contient l'image
+
+| Choix | Pourquoi |
+|---|---|
+| Construction en **deux étapes** | uv installe les dépendances dans une première étape ; l'image finale ne garde que l'environnement installé, le code (`api/`) et le modèle (`modele/`). uv et les outils de développement (pytest, MLflow…) n'y entrent pas |
+| `.dockerignore` en **liste blanche** | seuls `api/`, `modele/`, `pyproject.toml` et `uv.lock` sont envoyés à Docker : un fichier ajouté plus tard au dépôt ne peut pas entrer dans l'image par oubli |
+| `uv sync --locked --no-dev` | les dépendances de production seulement, aux versions exactes de `uv.lock` |
+| Images de base **épinglées par empreinte** (`python:3.11.16-slim@sha256:…`) | l'image testée est exactement celle qui sera déployée ; une mise à jour se fait volontairement, en changeant l'empreinte |
+| Utilisateur **sans privilèges** (`scoring`) | si l'API était compromise, l'attaquant n'aurait pas les droits d'administrateur du conteneur ; l'API ne peut pas modifier le modèle |
+| **Un seul processus** uvicorn, sur `0.0.0.0:8000` | une seule copie du modèle en mémoire ; `0.0.0.0` rend l'API joignable depuis l'extérieur du conteneur |
+
+### Mesures
+
+Mesurées sur un Mac (processeur arm64) :
+
+| Mesure | Valeur |
+|---|---|
+| Taille compressée (ce qui transite vers ou depuis un registre d'images) | 144 Mo |
+| Taille décompressée (système de fichiers du conteneur) | 497 Mo, dont 341 Mo de dépendances Python |
+| Délai avant que `/health` réponde | 0,9 s |
+| Mémoire au repos | 92 Mio |
+| Arrêt sur demande (`docker stop` ou Ctrl + C) | 0,4 s, propre (« Application shutdown complete ») |
+
+---
+
 ## Les tests
 
 ```bash
@@ -314,13 +356,13 @@ exemples publiés dans Swagger perdaient leurs valeurs `null`, ce qui les faisai
 Le pipeline est décrit dans `.github/workflows/pipeline.yml` (GitHub Actions).
 
 - **Quand** : à chaque push sur `main` et à chaque pull request vers `main`.
-- **Où** : sur trois machines **neuves**, en parallèle : Linux, Windows et macOS. Chacune ne
-  connaît que le contenu du dépôt : si elle réussit, le projet ne dépend de rien qui se trouverait
-  seulement sur un poste de développement.
-- **Où lire le résultat** : sur chaque pull request (une coche par système), et dans l'onglet
+- **Où** : les tests sur trois machines **neuves**, en parallèle : Linux, Windows et macOS.
+  Chacune ne connaît que le contenu du dépôt : si elle réussit, le projet ne dépend de rien qui se
+  trouverait seulement sur un poste de développement. Puis l'image Docker, sur Linux.
+- **Où lire le résultat** : sur chaque pull request (une coche par job), et dans l'onglet
   *Actions* du dépôt.
 
-Sur chaque machine :
+**Job « tests »**, sur chaque machine :
 
 | Étape | Commande | Échoue si… |
 |---|---|---|
@@ -333,6 +375,18 @@ Sur chaque machine :
 
 L'essai réel complète les tests : ceux-ci appellent l'API **en mémoire**, alors que l'essai lance
 le serveur comme le ferait une personne qui découvre le dépôt.
+
+**Job « Image Docker »**, sur Linux, **seulement si les trois jobs de tests sont verts** :
+
+| Étape | Commande | Échoue si… |
+|---|---|---|
+| Construire l'image | `docker build -t scoring-credit .` | la construction échoue (par exemple, `uv.lock` plus à jour) |
+| Afficher sa taille | `docker image inspect`, `docker image ls` | |
+| **Essai réel du conteneur** : le lancer, puis lui envoyer l'exemple « crédit accordé » | `docker run -p 8000:8000 scoring-credit`, puis `curl` | le conteneur ne répond pas, le modèle est chargé plus d'une fois, ou la réponse n'est pas « accorde » |
+
+Cette image est construite pour les processeurs amd64, ceux de la plupart des plateformes de
+déploiement. Pour l'instant, elle n'est envoyée nulle part : le job prouve qu'on sait la construire
+et qu'elle fonctionne.
 
 **Sécurité** : le pipeline ne peut que lire le dépôt (`contents: read`) ; les actions utilisées
 sont épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code ne puisse être
@@ -348,11 +402,10 @@ invisibles sur le poste de développement :
 - sur un Mac neuf, XGBoost ne se chargeait pas faute de libomp. Le prérequis est désormais
   indiqué dans [Installation](#installation), et le pipeline prouve qu'il suffit.
 
-**Protection de `main`** : une pull request ne peut être fusionnée que si les trois machines sont
-vertes (voir [Stratégie de branches](#stratégie-de-branches)).
+**Protection de `main`** : une pull request ne peut être fusionnée que si les trois jobs de tests
+et le job « Image Docker » sont verts (voir [Stratégie de branches](#stratégie-de-branches)).
 
-**À venir** : la construction de l'image Docker, puis le déploiement, qui ne démarreront que si les
-tests sont verts.
+**À venir** : le déploiement, qui ne démarrera que si l'image est construite et fonctionne.
 
 ---
 
@@ -412,8 +465,8 @@ exécute automatiquement sur chaque pull request.
 consultable par tous. Elle s'applique à tout le monde, propriétaire du dépôt comprise :
 
 - aucun push direct : tout changement passe par une pull request ;
-- la fusion n'est possible que si les trois jobs du pipeline (Linux, Windows, macOS) sont verts,
-  sur une branche à jour avec `main` ;
+- la fusion n'est possible que si les trois jobs de tests (Linux, Windows, macOS) et le job
+  « Image Docker » sont verts, sur une branche à jour avec `main` ;
 - l'historique de `main` ne peut être ni réécrit ni supprimé ;
 - la fusion se fait uniquement par commit de fusion.
 
