@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Fichiers envoyés à Docker pour construire l'image (le « contexte »)
+#
+# Liste blanche : on exclut TOUT, puis on réautorise seulement ce dont l'image a
+# besoin. Un fichier ajouté plus tard au dépôt (données, notes, captures…) ne
+# peut donc pas entrer dans l'image par oubli.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 1. Tout exclure.
+*
+
+# 2. Réautoriser le nécessaire : le code de l'API, le modèle et son contrat
+#    d'entrée, et la liste exacte des dépendances.
+!api/
+!modele/
+!pyproject.toml
+!uv.lock
+
+# 3. Même dans ces dossiers, exclure le code Python compilé sur le poste de
+#    développement : l'image compile le sien.
+**/__pycache__
