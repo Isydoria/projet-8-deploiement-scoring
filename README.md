@@ -357,11 +357,31 @@ quel commit du code est en service (`version_code`).
 | Caractéristique de l'offre gratuite | Conséquence |
 |---|---|
 | 0,1 processeur, 512 Mo de mémoire | une requête prend environ 0,5 s (médiane de 20 requêtes depuis la France), contre 0,02 s sur un poste de développement |
-| Mise en veille après 15 minutes sans requête | la première requête après la veille attend le réveil du service, « environ une minute » selon Render |
+| Mise en veille après 15 minutes sans requête | la première requête après la veille est **retenue** par Render pendant le réveil, puis servie : **47 s mesurées** (réponse 200), puis environ 0,1 s pour les suivantes |
 | « Ne pas utiliser pour la production », selon Render | adapté à un projet de démonstration ; une mise en production réelle demanderait une offre payante |
+
+L'API n'est pas maintenue éveillée artificiellement : avant une démonstration, un premier appel à
+`/health` la réveille.
 
 Le déploiement est automatique après chaque fusion sur `main` : voir
 [Le pipeline CI/CD](#le-pipeline-cicd).
+
+### Les ressources de l'offre gratuite suffisent-elles ?
+
+Pour le savoir, l'image a été lancée sur un poste **avec les mêmes limites que l'offre gratuite**,
+imposées à Docker (`--cpus 0.1 --memory 512m`), puis soumise à des requêtes :
+
+| Ressource | Offre gratuite de Render | Ce que consomme l'API | Verdict |
+|---|---|---|---|
+| Mémoire | 512 Mo | 89 Mio au repos, **100 Mio au pic** (80 requêtes) | suffisante : environ 5 fois la marge |
+| Processeur | 0,1 processeur | démarrage en 16 s ; requêtes l'une après l'autre : 0,7 s (médiane) ; **5 requêtes simultanées : 4,5 s chacune** (médiane) | suffisant pour une démonstration ; les requêtes simultanées font la queue. Pour un vrai trafic, il faudrait plus de processeur (l'offre suivante de Render en donne 0,5) |
+| Taille de l'image | 10 Go au plus (compressée) | 147 Mo | largement suffisante |
+| Disque | effacé à chaque redémarrage et mise en veille | l'API n'écrit rien | adapté ; les données de production devront être stockées ailleurs |
+| Heures de fonctionnement | 750 h par mois | un seul service, qui s'endort sans trafic | suffisantes |
+
+Ces mesures sont une approximation : le poste utilisé a un processeur arm64, alors que Render
+utilise des processeurs amd64, et les deux ne partagent pas forcément le processeur de la même façon
+(0,7 s par requête sur le poste, 0,5 s mesurées en ligne).
 
 ---
 
