@@ -21,7 +21,7 @@ Ce dépôt met ce modèle en production :
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
-| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests, pipeline (Linux, Windows, macOS), image Docker et déploiement automatique sur Render faits ; vérifications finales à venir |
+| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | ✅ terminée : API, tests (couverture 100 %), image Docker, pipeline sur Linux, Windows et macOS, déploiement automatique sur Render vérifié en ligne |
 | 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
