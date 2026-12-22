@@ -40,12 +40,27 @@ def demande_valide(exemples) -> dict:
 
 # ── I1. Santé ───────────────────────────────────────────────────────────────
 
-def test_sante_repond_avec_la_version_du_modele(client):
+def test_sante_repond_avec_la_version_du_modele(client, monkeypatch):
     """Prouve que l'API répond et dit quel modèle tourne.
     Risque couvert : après un déploiement, ne pas savoir quel modèle est en service."""
+    monkeypatch.delenv("VERSION_CODE", raising=False)
     reponse = client.get("/health")
     assert reponse.status_code == 200
-    assert reponse.json() == {"statut": "ok", "version_modele": "scoring-credit v1"}
+    assert reponse.json() == {"statut": "ok", "version_modele": "scoring-credit v1", "version_code": "inconnue"}
+
+
+@pytest.mark.parametrize(
+    ("valeur", "attendu"),
+    [("05a39e3", "05a39e3"), ("", "inconnue")],
+    ids=["commit inscrit dans l'image", "variable vide"],
+)
+def test_sante_annonce_le_commit_du_code(client, monkeypatch, valeur, attendu):
+    """Prouve que /health renvoie le commit inscrit dans l'image (VERSION_CODE), et
+    « inconnue » si la variable est vide.
+    Risque couvert : après un déploiement, croire que la nouvelle version répond alors que
+    c'est encore l'ancienne (le pipeline compare ce commit à celui qu'il vient de publier)."""
+    monkeypatch.setenv("VERSION_CODE", valeur)
+    assert client.get("/health").json()["version_code"] == attendu
 
 
 # ── I2. Non-régression des scores, de bout en bout ─────────────────────────

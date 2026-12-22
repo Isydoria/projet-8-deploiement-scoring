@@ -86,6 +86,14 @@ class ReponseSante(BaseModel):
 
     statut: Literal["ok"]
     version_modele: str = Field(examples=["scoring-credit v1"])
+    version_code: str = Field(
+        description=(
+            "Commit du code de l'API en service, inscrit dans l'image Docker par le pipeline "
+            "(« inconnue » hors de cette image). Permet de vérifier, après un déploiement, "
+            "que c'est bien la nouvelle version qui répond."
+        ),
+        examples=["05a39e3"],
+    )
 
 
 class DetailErreur(BaseModel):
@@ -212,15 +220,29 @@ async def erreur_interne(request: Request, erreur: Exception) -> JSONResponse:
 # processeur. FastAPI exécute alors chaque demande dans un fil séparé, sans bloquer
 # les autres demandes pendant le calcul.
 
+def version_code() -> str:
+    """Version du code en service : le commit, inscrit dans l'image Docker par le pipeline,
+    sous la forme de la variable d'environnement VERSION_CODE.
+
+    Hors de cette image (poste de développement, tests), la variable n'existe pas : la
+    version vaut alors « inconnue ». Elle est relue à chaque appel : lire une variable
+    d'environnement ne coûte rien, et les tests peuvent ainsi la modifier.
+    """
+    return os.environ.get("VERSION_CODE") or "inconnue"
+
+
 @app.get(
     "/health",
     response_model=ReponseSante,
     tags=["Surveillance"],
     summary="État de l'API",
-    description="Répond si l'API est prête. Donne la version du modèle en service.",
+    description=(
+        "Répond si l'API est prête. Donne la version du modèle en service et le commit du "
+        "code de l'API (« inconnue » hors de l'image construite par le pipeline)."
+    ),
 )
 def sante(modele: ModeleCharge) -> ReponseSante:
-    return ReponseSante(statut="ok", version_modele=modele.version)
+    return ReponseSante(statut="ok", version_modele=modele.version, version_code=version_code())
 
 
 @app.post(
