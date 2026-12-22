@@ -194,9 +194,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # 2. Construire l'image avec la commande du README, telle quelle.
+      # 2. Construire l'image avec la commande du README, en y ajoutant la version
+      #    du code : les 7 premiers caractères du commit, que l'API annoncera dans
+      #    /health. C'est ce qui permettra de vérifier, après un déploiement, que
+      #    c'est bien CETTE version qui répond en ligne.
       - name: Construire l'image
-        run: docker build -t scoring-credit .
+        run: docker build --build-arg VERSION_CODE="${GITHUB_SHA::7}" -t scoring-credit .
 
       # 3. Garder une trace de sa taille et de son architecture. La taille est
       #    celle que donne le moteur Docker de la machine (selon son mode de
@@ -231,9 +234,15 @@ jobs:
           docker logs essai 2>&1
           echo "$reponse"
 
-          # Vérifications : une seule ligne de chargement, et la décision attendue.
+          # La version annoncée par /health : le commit inscrit à la construction.
+          version=$(curl -s http://127.0.0.1:8000/health | python3 -c "import json, sys; print(json.load(sys.stdin)['version_code'])")
+          echo "Version annoncée : $version (attendue : ${GITHUB_SHA::7})"
+
+          # Vérifications : une seule ligne de chargement, la décision attendue, et
+          # la bonne version du code.
           test "$(docker logs essai 2>&1 | grep -c 'scoring-credit v1 charg')" -eq 1
           echo "$reponse" | grep -q '"decision":"accorde"'
+          test "$version" = "${GITHUB_SHA::7}"
 
       # 5. Le conteneur respecte la variable PORT, comme l'exigent les plateformes
       #    de déploiement (Render indique PORT=10000 par défaut), et s'arrête

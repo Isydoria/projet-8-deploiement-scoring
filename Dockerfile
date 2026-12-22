@@ -74,6 +74,16 @@ COPY --from=construction /app/.venv /app/.venv
 COPY api/ ./api/
 COPY modele/ ./modele/
 
+# La version du code (le commit), fournie par le pipeline au moment de la
+# construction : docker build --build-arg VERSION_CODE=<commit> …
+# L'API l'annonce dans /health. Sans cette option (construction sur un poste de
+# développement), elle vaut « inconnue ».
+# Placée APRÈS les copies : elle change à chaque commit, et Docker refait toutes
+# les couches qui la suivent. Les couches lourdes (environnement, code, modèle)
+# restent ainsi réutilisables depuis le cache.
+ARG VERSION_CODE=inconnue
+ENV VERSION_CODE=${VERSION_CODE}
+
 USER scoring
 
 # Le port d'écoute par défaut (indication pour qui lance le conteneur).
