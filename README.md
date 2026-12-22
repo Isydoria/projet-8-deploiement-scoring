@@ -139,8 +139,8 @@ tests/              ← tests automatisés (unitaires et d'intégration)
 scripts/            ← export du modèle, génération du contrat ; simulation de trafic, profilage (à venir)
 notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
 monitoring/         ← tableau de bord                                 (à venir)
-rapports/           ← figures, captures, rapport d'optimisation       (à venir)
-.github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS, puis image Docker
+rapports/           ← captures d'écran (preuves) ; figures, rapport d'optimisation (à venir)
+.github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS, image Docker, publication, déploiement
 donnees/            ← journaux de production, données de référence (non versionné)
 Dockerfile          ← image Docker de l'API (construction en deux étapes)
 .dockerignore       ← liste blanche des fichiers envoyés à Docker
@@ -495,6 +495,28 @@ invisibles sur le poste de développement :
 **Protection de `main`** : une pull request ne peut être fusionnée que si les trois jobs de tests
 et le job « Image Docker » sont verts (voir [Stratégie de branches](#stratégie-de-branches)). Le job
 « Déploiement » n'en fait pas partie : il ne tourne qu'après la fusion.
+
+---
+
+## Preuves en images
+
+Captures prises le 22 décembre 2026, après la fusion de la pull request n°11. Les pages publiques
+ont été capturées **en visiteur non connecté**, c'est-à-dire telles que tout le monde les voit ;
+les captures 03 et 06 montrent des pages réservées au propriétaire du dépôt et du service.
+
+![Pipeline complet au vert sur main : tests sur trois systèmes, image Docker, déploiement](rapports/captures/etape2_01_pipeline_main.png)
+
+| N° | Capture | Ce qu'elle montre |
+|---|---|---|
+| 01 | [Pipeline sur `main`](rapports/captures/etape2_01_pipeline_main.png) | Après une fusion, les 5 jobs au vert : tests sur Linux, Windows et macOS, image Docker, déploiement (commit `9ddb5d8`) |
+| 02 | [Pipeline d'une pull request](rapports/captures/etape2_02_pipeline_pr.png) | Sur une pull request, les tests et l'image sont vérifiés, le déploiement est sauté |
+| 03 | [Historique des déploiements](rapports/captures/etape2_03_deploiements.png) | L'environnement `production` et ses deux déploiements automatiques (pull requests n°10 et n°11) |
+| 04 | [Règle de protection de `main`](rapports/captures/etape2_04_regle_main.png) | Pull request obligatoire, historique protégé, et les 4 vérifications exigées avant toute fusion |
+| 05 | [Image publiée](rapports/captures/etape2_05_image_publiee.png) | L'image publique sur GitHub Container Registry : `latest` = `sha-9ddb5d8`, et les versions précédentes |
+| 06 | [Service Render](rapports/captures/etape2_06_render.png) | Le service *Live* en offre gratuite, déployé à partir d'une image ; chaque déploiement déclenché par le pipeline (*Triggered via Deploy Hook*) |
+| 07 | [Swagger en ligne : crédit accordé](rapports/captures/etape2_07_swagger_accorde.png) | Réponse 200 de l'API en ligne : score 0,325986385345459, décision `accorde` |
+| 08 | [Swagger en ligne : demande invalide](rapports/captures/etape2_08_swagger_invalide.png) | Réponse 422 : chaque champ en cause, avec la règle non respectée et la valeur reçue |
+| 09 | [`/health` en ligne](rapports/captures/etape2_09_health.png) | L'API annonce le commit du code en service : `9ddb5d8` |
 
 ---
 
