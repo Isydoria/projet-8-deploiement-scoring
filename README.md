@@ -21,7 +21,7 @@ Ce dépôt met ce modèle en production :
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
-| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests, pipeline (Linux, Windows, macOS) et image Docker faits ; déploiement à venir |
+| 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | 🔄 en cours : API, tests, pipeline (Linux, Windows, macOS), image Docker et déploiement automatique sur Render faits ; vérifications finales à venir |
 | 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
@@ -207,7 +207,7 @@ voit au déploiement, pas à la première demande d'un client.
 | Route | Rôle |
 |---|---|
 | `POST /predict` | reçoit les 535 variables d'un client, renvoie son score et la décision |
-| `GET /health` | indique que l'API est prête, et quel modèle est en service |
+| `GET /health` | indique que l'API est prête, quel modèle est en service, et quel commit du code (`version_code`, « inconnue » hors de l'image construite par le pipeline) |
 | `GET /docs` | documentation interactive (Swagger) |
 
 ### L'essayer en un clic
@@ -326,6 +326,7 @@ fait écouter l'API sur le port 9000.
 | Utilisateur **sans privilèges** (`scoring`) | si l'API était compromise, l'attaquant n'aurait pas les droits d'administrateur du conteneur ; l'API ne peut pas modifier le modèle |
 | **Un seul processus** uvicorn, sur `0.0.0.0`, port `PORT` (8000 par défaut) | une seule copie du modèle en mémoire ; `0.0.0.0` rend l'API joignable depuis l'extérieur du conteneur |
 | Lancement par `exec` | uvicorn reste le processus n° 1 du conteneur et s'arrête proprement quand on le lui demande. Sans `exec`, il était tué de force au bout de 10 secondes (vérifié) |
+| Version du code (`VERSION_CODE`) | inscrite par le pipeline à la construction (`--build-arg VERSION_CODE=<commit>`) et annoncée par `/health` ; une image construite sur un poste annonce « inconnue » |
 
 ### Mesures
 
@@ -338,6 +339,29 @@ Mesurées sur un Mac (processeur arm64) :
 | Délai avant que `/health` réponde | 0,9 s |
 | Mémoire au repos | 92 Mio |
 | Arrêt sur demande (`docker stop` ou Ctrl + C) | 0,4 s, propre (« Application shutdown complete ») |
+
+---
+
+## L'API en ligne
+
+L'API est déployée sur [Render](https://render.com), en offre gratuite, dans la région de
+Francfort :
+
+**https://projet-8-deploiement-scoring-latest.onrender.com** — documentation interactive :
+[`/docs`](https://projet-8-deploiement-scoring-latest.onrender.com/docs)
+
+Les commandes d'appel de [L'appeler depuis un terminal](#lappeler-depuis-un-terminal) fonctionnent
+telles quelles, en remplaçant `http://127.0.0.1:8000` par cette adresse. `/health` indique en plus
+quel commit du code est en service (`version_code`).
+
+| Caractéristique de l'offre gratuite | Conséquence |
+|---|---|
+| 0,1 processeur, 512 Mo de mémoire | une requête prend environ 0,5 s (médiane de 20 requêtes depuis la France), contre 0,02 s sur un poste de développement |
+| Mise en veille après 15 minutes sans requête | la première requête après la veille attend le réveil du service, « environ une minute » selon Render |
+| « Ne pas utiliser pour la production », selon Render | adapté à un projet de démonstration ; une mise en production réelle demanderait une offre payante |
+
+Le déploiement est automatique après chaque fusion sur `main` : voir
+[Le pipeline CI/CD](#le-pipeline-cicd).
 
 ---
 
@@ -407,22 +431,37 @@ le serveur comme le ferait une personne qui découvre le dépôt.
 
 | Étape | Commande | Échoue si… |
 |---|---|---|
-| Construire l'image | `docker build -t scoring-credit .` | la construction échoue (par exemple, `uv.lock` plus à jour) |
+| Construire l'image, avec la version du code | `docker build --build-arg VERSION_CODE=<commit> -t scoring-credit .` | la construction échoue (par exemple, `uv.lock` plus à jour) |
 | Afficher sa taille | `docker image inspect`, `docker image ls` | |
-| **Essai réel du conteneur** : le lancer, puis lui envoyer l'exemple « crédit accordé » | `docker run -p 8000:8000 scoring-credit`, puis `curl` | le conteneur ne répond pas, le modèle est chargé plus d'une fois, ou la réponse n'est pas « accorde » |
+| **Essai réel du conteneur** : le lancer, puis lui envoyer l'exemple « crédit accordé » | `docker run -p 8000:8000 scoring-credit`, puis `curl` | le conteneur ne répond pas, le modèle est chargé plus d'une fois, la réponse n'est pas « accorde », ou `/health` n'annonce pas le bon commit |
 | **Essai avec la variable `PORT`** et arrêt | `docker run -e PORT=10000 …`, puis `docker stop` | l'API n'écoute pas sur le port demandé, ou ne s'arrête pas proprement (code 0, en moins de 5 s) |
 | **Publication** (après une fusion sur `main` seulement) | `docker push` vers `ghcr.io/isydoria/projet-8-deploiement-scoring`, étiquettes `sha-<commit>` et `latest` | le registre refuse l'image |
 
 Cette image est construite pour les processeurs amd64, ceux de la plupart des plateformes de
 déploiement. Sur une pull request, le job la construit et l'essaie. Après une fusion sur `main`, il
 publie **cette même image**, déjà essayée, et transmet son **empreinte** (`sha256:…`), qui la
-désigne de façon unique et définitive : c'est elle que le déploiement utilisera.
+désigne de façon unique et définitive : c'est elle que le déploiement utilise.
+
+**Job « Déploiement »**, sur Linux, **seulement après une fusion sur `main`**, et si l'image est
+publiée :
+
+| Étape | Commande | Échoue si… |
+|---|---|---|
+| Demander à Render de déployer **l'image publiée, désignée par son empreinte** | `curl` vers le déclencheur de Render, rangé dans le secret `RENDER_DEPLOY_HOOK`, avec `imgURL=<image>@sha256:…` | l'empreinte manque, ou Render refuse la demande |
+| **Attendre la nouvelle version** | interroger `/health` sur l'adresse publique jusqu'à ce que `version_code` soit le commit qui vient d'être publié (10 minutes au plus) | la nouvelle version ne répond pas à temps |
+| **Essai réel en ligne** | l'exemple « crédit accordé » et l'exemple invalide, envoyés à l'adresse publique | le score n'est pas **exactement** le score attendu, la décision n'est pas « accorde », ou l'exemple invalide n'est pas refusé (422) |
+
+Sans l'attente de la nouvelle version, l'essai pourrait interroger **l'ancienne**, qui continue de
+répondre pendant que Render démarre la nouvelle : le pipeline serait vert sans rien prouver.
+Chaque déploiement apparaît aussi sur la page du dépôt, dans l'environnement `production`, avec
+l'adresse publique. Deux déploiements ne peuvent pas se croiser : le second attend la fin du premier.
 
 **Sécurité** : le pipeline ne peut que lire le dépôt (`contents: read`), sauf le job « Image
-Docker », qui a aussi le droit de publier l'image (`packages: write`) ; les actions utilisées sont
-épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code ne puisse être exécuté
-à leur place ; le jeton d'accès n'est pas conservé sur la machine ; chaque machine est arrêtée au
-bout de 15 minutes au plus.
+Docker », qui a aussi le droit de publier l'image (`packages: write`) ; l'adresse du déclencheur
+de Render est un secret GitHub, jamais écrit dans le dépôt et masqué dans les journaux ; les
+actions utilisées sont épinglées par l'empreinte complète de leur commit, pour qu'aucun autre code
+ne puisse être exécuté à leur place ; le jeton d'accès n'est pas conservé sur la machine ; chaque
+machine est arrêtée au bout de 15 minutes au plus.
 
 **Ce qu'il a déjà trouvé.** Dès son premier passage, le pipeline a révélé deux problèmes
 invisibles sur le poste de développement :
@@ -434,9 +473,8 @@ invisibles sur le poste de développement :
   indiqué dans [Installation](#installation), et le pipeline prouve qu'il suffit.
 
 **Protection de `main`** : une pull request ne peut être fusionnée que si les trois jobs de tests
-et le job « Image Docker » sont verts (voir [Stratégie de branches](#stratégie-de-branches)).
-
-**À venir** : le déploiement, qui ne démarrera que si l'image est construite et fonctionne.
+et le job « Image Docker » sont verts (voir [Stratégie de branches](#stratégie-de-branches)). Le job
+« Déploiement » n'en fait pas partie : il ne tourne qu'après la fusion.
 
 ---
 

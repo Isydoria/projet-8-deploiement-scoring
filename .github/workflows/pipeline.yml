@@ -10,10 +10,12 @@
 #    ferait une personne qui découvre le dépôt ;
 # 2. job « image » : SEULEMENT si les tests sont verts sur les trois systèmes,
 #    GitHub construit l'image Docker de l'API, puis lance le conteneur et
-#    l'appelle de la même façon.
-#
-# Le déploiement sera ajouté ensuite, comme un job qui ne démarrera que si
-# l'image est construite et fonctionne.
+#    l'appelle de la même façon. Après une fusion sur main, il publie cette
+#    image sur GitHub Container Registry ;
+# 3. job « déploiement » : SEULEMENT après une fusion sur main, et si l'image
+#    est publiée, GitHub demande à Render de déployer CETTE image (désignée par
+#    son empreinte), attend que la nouvelle version réponde en ligne, puis
+#    l'appelle sur son adresse publique.
 # ─────────────────────────────────────────────────────────────────────────────
 
 name: Pipeline CI/CD
@@ -194,9 +196,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # 2. Construire l'image avec la commande du README, telle quelle.
+      # 2. Construire l'image avec la commande du README, en y ajoutant la version
+      #    du code : les 7 premiers caractères du commit, que l'API annoncera dans
+      #    /health. C'est ce qui permettra de vérifier, après un déploiement, que
+      #    c'est bien CETTE version qui répond en ligne.
       - name: Construire l'image
-        run: docker build -t scoring-credit .
+        run: docker build --build-arg VERSION_CODE="${GITHUB_SHA::7}" -t scoring-credit .
 
       # 3. Garder une trace de sa taille et de son architecture. La taille est
       #    celle que donne le moteur Docker de la machine (selon son mode de
@@ -231,9 +236,15 @@ jobs:
           docker logs essai 2>&1
           echo "$reponse"
 
-          # Vérifications : une seule ligne de chargement, et la décision attendue.
+          # La version annoncée par /health : le commit inscrit à la construction.
+          version=$(curl -s http://127.0.0.1:8000/health | python3 -c "import json, sys; print(json.load(sys.stdin)['version_code'])")
+          echo "Version annoncée : $version (attendue : ${GITHUB_SHA::7})"
+
+          # Vérifications : une seule ligne de chargement, la décision attendue, et
+          # la bonne version du code.
           test "$(docker logs essai 2>&1 | grep -c 'scoring-credit v1 charg')" -eq 1
           echo "$reponse" | grep -q '"decision":"accorde"'
+          test "$version" = "${GITHUB_SHA::7}"
 
       # 5. Le conteneur respecte la variable PORT, comme l'exigent les plateformes
       #    de déploiement (Render indique PORT=10000 par défaut), et s'arrête
@@ -295,3 +306,119 @@ jobs:
           echo "Image publiée : $IMAGE:$etiquette"
           echo "Empreinte     : $IMAGE@$empreinte"
           echo "empreinte=$IMAGE@$empreinte" >> "$GITHUB_OUTPUT"
+
+  # ── Déploiement sur Render ─────────────────────────────────────────────────
+  # needs: image → ce job ne démarre que si l'image est construite, essayée et
+  # publiée. Il ne tourne qu'après une fusion sur main : une pull request ne
+  # déploie jamais.
+  deploiement:
+    name: Déploiement
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Ce job lit seulement le code du dépôt (pour l'exemple de demande de l'essai
+    # réel). Il n'a besoin d'aucun autre droit.
+    permissions:
+      contents: read
+
+    # Un seul déploiement à la fois : si deux fusions se suivent de près, la
+    # seconde attend la fin de la première au lieu de la croiser.
+    concurrency:
+      group: deploiement-production
+      cancel-in-progress: false
+
+    # L'« environnement » production : GitHub garde l'historique des déploiements
+    # et affiche l'adresse publique de l'API sur la page du dépôt.
+    environment:
+      name: production
+      url: https://projet-8-deploiement-scoring-latest.onrender.com
+
+    # L'adresse publique de l'API (elle n'est pas secrète).
+    env:
+      ADRESSE: https://projet-8-deploiement-scoring-latest.onrender.com
+
+    steps:
+      # 1. Récupérer le code (même action, même empreinte que les autres jobs).
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 2. Demander à Render de déployer l'image publiée par le job « image »,
+      #    désignée par son EMPREINTE : Render lancera ce contenu exact.
+      #    L'adresse du déclencheur est un SECRET (RENDER_DEPLOY_HOOK) : elle est
+      #    transmise par une variable d'environnement, jamais affichée, et GitHub
+      #    la masque dans le journal.
+      - name: Déclencher le déploiement sur Render
+        shell: bash
+        env:
+          DECLENCHEUR: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE: ${{ needs.image.outputs.empreinte }}
+        run: |
+          # Sans empreinte, on ne sait pas quoi déployer : on s'arrête.
+          test -n "$IMAGE" || { echo "Empreinte de l'image absente."; exit 1; }
+
+          # L'adresse de l'image passe en paramètre de l'adresse du déclencheur :
+          # ses caractères spéciaux (/, :, @) doivent être encodés.
+          image_encodee=$(python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=''))" "$IMAGE")
+
+          # Le déclencheur contient normalement déjà un paramètre (?key=…) : on
+          # ajoute alors imgURL avec « & », sinon avec « ? ».
+          separateur='?'
+          case "$DECLENCHEUR" in *\?*) separateur='&' ;; esac
+
+          # -f : échouer si Render répond par une erreur ; -sS : silencieux, sauf
+          # en cas d'erreur. La réponse de Render n'est pas affichée.
+          curl -fsS -X POST "${DECLENCHEUR}${separateur}imgURL=${image_encodee}" -o /dev/null
+          echo "Déploiement demandé : $IMAGE"
+
+      # 3. Attendre que la NOUVELLE version réponde : /health doit annoncer le
+      #    commit qui vient d'être publié. Tant que l'ancienne version répond (ou
+      #    que le service redémarre), on attend, 10 minutes au plus.
+      - name: Attendre la nouvelle version en ligne
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          attendu="${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            version=$(curl -s --max-time 20 "$ADRESSE/health" | python3 -c "import json, sys; print(json.load(sys.stdin).get('version_code', ''))" 2>/dev/null || true)
+            echo "Essai $i : version en ligne = ${version:-(pas de réponse exploitable)} · attendue = $attendu"
+            if [ "$version" = "$attendu" ]; then
+              echo "La nouvelle version est en ligne."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "La nouvelle version n'a pas répondu en 10 minutes."
+          exit 1
+
+      # 4. Essai réel en ligne, sur l'adresse publique : l'exemple « crédit
+      #    accordé » doit redonner EXACTEMENT son score attendu, et l'exemple
+      #    invalide doit être refusé (422).
+      - name: Essai réel en ligne
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          # Extraire un exemple du contrat d'entrée (bibliothèque standard seulement).
+          exemple() {
+            python3 -c "import json, sys; print(json.dumps(json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples'][sys.argv[1]]['demande']))" "$1"
+          }
+
+          # L'exemple « crédit accordé » : décision ET score exacts.
+          reponse=$(exemple accorde | curl -s -X POST "$ADRESSE/predict" -H "Content-Type: application/json" -d @-)
+          echo "$reponse"
+          python3 -c "
+          import json, sys
+          attendu = json.load(open('modele/contrat_entree.json', encoding='utf-8'))['exemples']['accorde']['probabilite_attendue']
+          obtenu = json.loads(sys.argv[1])
+          assert obtenu['decision'] == 'accorde', obtenu
+          assert obtenu['score_risque'] == attendu, (obtenu['score_risque'], attendu)
+          print('Score identique au score attendu :', attendu)
+          " "$reponse"
+
+          # L'exemple invalide (revenu de 0, âge de -5 ans) : refusé.
+          code=$(exemple invalide | curl -s -o /dev/null -w "%{http_code}" -X POST "$ADRESSE/predict" -H "Content-Type: application/json" -d @-)
+          echo "Exemple invalide : HTTP $code (attendu : 422)"
+          test "$code" = "422"
