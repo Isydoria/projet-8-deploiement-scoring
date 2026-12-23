@@ -1217,6 +1217,8 @@ dependencies = [
     { name = "fastapi" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "psycopg-pool" },
     { name = "uvicorn" },
     { name = "xgboost", marker = "sys_platform == 'darwin'" },
     { name = "xgboost-cpu", marker = "sys_platform != 'darwin'" },
@@ -1239,6 +1241,8 @@ requires-dist = [
     { name = "fastapi", specifier = "==0.166.0" },
     { name = "numpy", specifier = "==2.4.6" },
     { name = "pandas", specifier = "==2.3.3" },
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "psycopg-pool", specifier = "==3.3.4" },
     { name = "uvicorn", specifier = "==0.56.0" },
     { name = "xgboost", marker = "sys_platform == 'darwin'", specifier = "==3.2.0" },
     { name = "xgboost-cpu", marker = "sys_platform != 'darwin'", specifier = "==3.2.0" },
@@ -1323,6 +1327,54 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/04/78/0acd37ca84ce3ddffaa92ef0f571e073faa6d8ff1f0559ab1272188ea2be/psutil-7.2.2-cp36-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:b58fabe35e80b264a4e3bb23e6b96f9e45a3df7fb7eed419ac0e5947c61e47cc", size = 148266, upload-time = "2026-01-28T18:15:31.597Z" },
     { url = "https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl", hash = "sha256:eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988", size = 137737, upload-time = "2026-01-28T18:15:33.849Z" },
     { url = "https://files.pythonhosted.org/packages/8c/c7/7bb2e321574b10df20cbde462a94e2b71d05f9bbda251ef27d104668306a/psutil-7.2.2-cp37-abi3-win_arm64.whl", hash = "sha256:8c233660f575a5a89e6d4cb65d9f938126312bca76d8fe087b947b3a1aaac9ee", size = 134617, upload-time = "2026-01-28T18:15:36.514Z" },
+]
+
+[[package]]
+name = "psycopg"
+version = "3.3.10"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/4b/efb6c1e76188dac8eae5cf0f097eac7fc0af28691225bb673e3a19804a30/psycopg-3.3.10.tar.gz", hash = "sha256:29583a16c32c3472839df753e4297ce1b02511b3b0204d7f8e90c53de6a1d972", size = 179912, upload-time = "2026-12-08T10:27:06.183Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1d/e2/120aaa052dc648146e36ff001181b0611d15bd5b8121b16a510cf5b37b84/psycopg-3.3.10-py3-none-any.whl", hash = "sha256:a0c6910e905c0bf28ece8a5c6374ecacdb21c32938dc376090add4b59b433440", size = 228268, upload-time = "2026-12-08T10:21:42.124Z" },
+]
+
+[package.optional-dependencies]
+binary = [
+    { name = "psycopg-binary", marker = "implementation_name != 'pypy'" },
+]
+
+[[package]]
+name = "psycopg-binary"
+version = "3.3.10"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6c/7b/1d75907a88fe06aea45c6ec038a496a47ce2972662583594ab90da15be3b/psycopg_binary-3.3.10-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:8640e7ffb2f75c1dd3d1a2c77e5730bca8aa0febae3ec2dfbaca558e4c919b75", size = 4080063, upload-time = "2026-12-08T10:22:42.493Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/40/671863b8034a11e90787d5b89e80832e32522ec16f2bf2bdc41543340812/psycopg_binary-3.3.10-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:2895ad3a86f41b250b0db3e027e94778d7024fa4e43f8df377e7e8365504de1f", size = 4127409, upload-time = "2026-12-08T10:22:48.127Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/b0/a1082bd6e330452a30f1c6ec4e179842194ec3d2183d4803c329ec1363d6/psycopg_binary-3.3.10-cp311-cp311-manylinux2014_ppc64le.manylinux_2_17_ppc64le.whl", hash = "sha256:a070313a56cd1d5444cfb2ebb4ba52773ec55761eced869ac70f9ca96442bc49", size = 4258980, upload-time = "2026-12-08T10:22:53.484Z" },
+    { url = "https://files.pythonhosted.org/packages/62/98/4416b5f21c4caa55b57f7fe8b662f0dbad220c80f2336351d692594acaa8/psycopg_binary-3.3.10-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5fdac5a2f25f9d9909a3056ef0e9c8fe42b6d56f718845cda225de2c1a9c4121", size = 3952741, upload-time = "2026-12-08T10:22:59.003Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/de/c858fa8dadb651af1a830f6ea398bbe4a2c185d6a831f623f19e9b9cf6fa/psycopg_binary-3.3.10-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:5cf78b8dd3a0df2ae2749f414df331ad961f4f838538e9e0d373aeed5d479492", size = 4169302, upload-time = "2026-12-08T10:23:04.767Z" },
+    { url = "https://files.pythonhosted.org/packages/39/98/48c3d9dc9b894246f9158e4c9e599a2be5a005adb5403c299d54fb7e9e47/psycopg_binary-3.3.10-cp311-cp311-manylinux_2_38_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:5c8f24ade587b82ffef671bc74da6746683e52a2675b1db9956ff8b2f6c1ec92", size = 3595122, upload-time = "2026-12-08T10:23:09.471Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/65/cc1707a9e50e58ccf45c370e87b8d782c5527e4acfc916460d3b1f036c4e/psycopg_binary-3.3.10-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:a8ef1cd693e4da5fb394fdcc287880f930440ffbb864cff334b6dd2395be8c8a", size = 3933028, upload-time = "2026-12-08T10:23:15.932Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/85/0d7b2179d8181e3c85de91a2dfa172460d867b79b731f01fe75ad19abfc4/psycopg_binary-3.3.10-cp311-cp311-musllinux_1_2_ppc64le.whl", hash = "sha256:9e630b582184f1b1201bdea479379a2a1d7bfd5caf6559a744321a45d6e4c51a", size = 3628870, upload-time = "2026-12-08T10:23:20.728Z" },
+    { url = "https://files.pythonhosted.org/packages/58/d9/b3f2815b59804386c7f8aa39bbdce525923d85f2fde8c3e3df27c8b2aae2/psycopg_binary-3.3.10-cp311-cp311-musllinux_1_2_riscv64.whl", hash = "sha256:4013d4c080f07e308f60d1646af53db9eaf4b8a7521dfcb9d946d56276e815ae", size = 3354578, upload-time = "2026-12-08T10:23:24.793Z" },
+    { url = "https://files.pythonhosted.org/packages/03/bb/fac7a118cd295753f2701078b4456570cae494a8d8d4c489d3fd88e4957f/psycopg_binary-3.3.10-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:4ce6e5938eec38c9e422f76d8eae3dfa8769726dc84c61dbe53ca7b0342e3ec1", size = 3658362, upload-time = "2026-12-08T10:23:31.076Z" },
+    { url = "https://files.pythonhosted.org/packages/95/b3/96e0f975f513c24ff2fac2f28716472ab8e432fafb35b16e2e454169c68f/psycopg_binary-3.3.10-cp311-cp311-win_amd64.whl", hash = "sha256:628768934a5a18940f6aa0793815ed0592039372918180e2beec52ad411dc355", size = 2924315, upload-time = "2026-12-08T10:23:36.63Z" },
+]
+
+[[package]]
+name = "psycopg-pool"
+version = "3.3.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/f4/bc762708d6dafd1038b15bd4c933cfa4ed9074af3fae9c79991db4858856/psycopg_pool-3.3.4.tar.gz", hash = "sha256:ef1db57fb80c10f7a9bd378fc076a528daf16c1bc6175ca2dedf938ccf05b01f", size = 33892, upload-time = "2026-12-08T10:27:08.997Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/e4/1f7849571176e45c606c1ee06d9a47963a21ec32bf6e1d9e1bbddcb2fc29/psycopg_pool-3.3.4-py3-none-any.whl", hash = "sha256:be97c68ac0bf7c9eb95cd9640a5844e0eff3c5151df8805894d8873f30a8cecd", size = 42507, upload-time = "2026-12-08T10:27:04.944Z" },
 ]
 
 [[package]]
