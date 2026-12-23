@@ -34,14 +34,21 @@ requires-python = ">=3.11,<3.12"
 #   - pandas  : reconstruit les colonnes catégorielles attendues par le modèle ;
 #   - numpy   : calcul numérique sous-jacent ;
 #   - fastapi : construit l'API (routes, validation des entrées, documentation Swagger) ;
-#   - uvicorn : le serveur qui reçoit les requêtes HTTP et les transmet à l'API.
+#   - uvicorn : le serveur qui reçoit les requêtes HTTP et les transmet à l'API ;
+#   - psycopg : le pilote PostgreSQL, pour enregistrer chaque requête dans la base
+#     des données de production. Variante [binary] : elle embarque la bibliothèque
+#     cliente de PostgreSQL (libpq) déjà compilée, absente de l'image python-slim ;
+#   - psycopg-pool : prépare les connexions à la base au démarrage et les réutilise,
+#     au lieu d'en ouvrir une à chaque requête.
 # Versions de xgboost, pandas et numpy identiques au Projet 6 : c'est avec elles
 # que la non-régression est prouvée. Les changer impose de relancer ce contrôle.
-# fastapi et uvicorn sont figés eux aussi, pour que l'image soit reproductible.
+# fastapi, uvicorn et psycopg sont figés eux aussi, pour que l'image soit reproductible.
 dependencies = [
     "fastapi==0.166.0",
     "numpy==2.4.6",
     "pandas==2.3.3",
+    "psycopg-pool==3.3.4",
+    "psycopg[binary]==3.3.10",
     "uvicorn==0.56.0",
     "xgboost==3.2.0 ; sys_platform == 'darwin'",
     "xgboost-cpu==3.2.0 ; sys_platform != 'darwin'",
