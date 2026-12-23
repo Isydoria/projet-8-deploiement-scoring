@@ -22,7 +22,7 @@ Ce dépôt met ce modèle en production :
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
 | 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | ✅ terminée : API, tests (couverture 100 %), image Docker, pipeline sur Linux, Windows et macOS, déploiement automatique sur Render vérifié en ligne |
-| 3 | Stockage des données de production, analyse de la dérive, tableau de bord | ⬜ à venir |
+| 3 | Stockage des données de production, analyse de la dérive, tableau de bord | 🔄 en cours : stockage des données de production fait ; dérive et tableau de bord à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
 ---
@@ -134,6 +134,7 @@ api/                ← le service déployé
   main.py             les routes, les réponses, les erreurs, la documentation
   contrat.py          le contrôle des 535 variables, construit depuis le contrat d'entrée
   modele.py           le chargement du modèle, la mise en forme des données, le score, la décision
+  stockage.py         l'enregistrement de chaque requête dans la base de production (PostgreSQL)
 modele/             ← le modèle exporté, ses métadonnées et le contrat d'entrée
 tests/              ← tests automatisés (unitaires et d'intégration)
 scripts/            ← export du modèle, génération du contrat ; simulation de trafic, profilage (à venir)
@@ -149,7 +150,8 @@ uv.lock             ← versions exactes, pour un environnement reproductible
 .gitattributes      ← fins de ligne identiques sur tous les systèmes
 ```
 
-Le module `api/modele.py` ne dépend pas de FastAPI : on peut le tester et le profiler seul. Il
+Les modules `api/modele.py` et `api/stockage.py` ne dépendent pas de FastAPI : on peut les
+tester (et profiler le modèle) seuls. Il
 contient la **seule** mise en forme des données du projet ; le script du contrat la réutilise.
 
 ---
@@ -204,10 +206,15 @@ INFO:     Modèle scoring-credit v1 chargé en 15 ms (processus 4833)
 Si un fichier du modèle ou du contrat manque, le serveur **refuse de démarrer** : le problème se
 voit au déploiement, pas à la première demande d'un client.
 
+Sur un poste, aucune base de données n'est configurée : l'enregistrement des requêtes est
+**désactivé**, et l'API fonctionne normalement (`Stockage désactivé : aucune base configurée` au
+démarrage). En production, chaque requête est enregistrée : voir
+[Les données de production](#les-données-de-production).
+
 | Route | Rôle |
 |---|---|
 | `POST /predict` | reçoit les 535 variables d'un client, renvoie son score et la décision |
-| `GET /health` | indique que l'API est prête, quel modèle est en service, et quel commit du code (`version_code`, « inconnue » hors de l'image construite par le pipeline) |
+| `GET /health` | indique que l'API est prête, quel modèle est en service, quel commit du code (`version_code`, « inconnue » hors de l'image construite par le pipeline), et l'état de l'enregistrement des requêtes (`stockage` : `desactive`, `actif` ou `en_echec`) |
 | `GET /docs` | documentation interactive (Swagger) |
 
 ### L'essayer en un clic
@@ -352,7 +359,8 @@ Francfort :
 
 Les commandes d'appel de [L'appeler depuis un terminal](#lappeler-depuis-un-terminal) fonctionnent
 telles quelles, en remplaçant `http://127.0.0.1:8000` par cette adresse. `/health` indique en plus
-quel commit du code est en service (`version_code`).
+quel commit du code est en service (`version_code`), et si l'enregistrement des requêtes fonctionne
+(`stockage`).
 
 | Caractéristique de l'offre gratuite | Conséquence |
 |---|---|
@@ -376,12 +384,102 @@ imposées à Docker (`--cpus 0.1 --memory 512m`), puis soumise à des requêtes 
 | Mémoire | 512 Mo | 89 Mio au repos, **100 Mio au pic** (80 requêtes) | suffisante : environ 5 fois la marge |
 | Processeur | 0,1 processeur | démarrage en 16 s ; requêtes l'une après l'autre : 0,7 s (médiane) ; **5 requêtes simultanées : 4,5 s chacune** (médiane) | suffisant pour une démonstration ; les requêtes simultanées font la queue. Pour un vrai trafic, il faudrait plus de processeur (l'offre suivante de Render en donne 0,5) |
 | Taille de l'image | 10 Go au plus (compressée) | 147 Mo | largement suffisante |
-| Disque | effacé à chaque redémarrage et mise en veille | l'API n'écrit rien | adapté ; les données de production devront être stockées ailleurs |
+| Disque | effacé à chaque redémarrage et mise en veille | l'API n'y écrit rien | adapté : les données de production sont enregistrées dans une base externe (voir [Les données de production](#les-données-de-production)) |
 | Heures de fonctionnement | 750 h par mois | un seul service, qui s'endort sans trafic | suffisantes |
 
 Ces mesures sont une approximation : le poste utilisé a un processeur arm64, alors que Render
 utilise des processeurs amd64, et les deux ne partagent pas forcément le processeur de la même façon
 (0,7 s par requête sur le poste, 0,5 s mesurées en ligne).
+
+---
+
+## Les données de production
+
+Chaque requête de prédiction reçue par l'API en ligne est enregistrée dans une **base PostgreSQL**.
+C'est la matière du monitoring (distribution des scores, latence, taux d'erreur) et de l'analyse
+de la dérive des données.
+
+### Où, et pourquoi là
+
+| Choix | Raison |
+|---|---|
+| **PostgreSQL 18**, une base de données relationnelle | des tables interrogeables en SQL, lisibles directement par pandas pour l'analyse ; un logiciel de référence, cité par l'énoncé |
+| Hébergée chez **Neon**, en offre gratuite | aucune carte bancaire ; 1 Go ; **jamais mise hors ligne pour inactivité** (elle s'endort après 5 minutes sans requête et se réveille à la connexion suivante) |
+| Région **AWS Europe Central 1 (Francfort)** | la même que l'API : écriture rapide ; données personnelles conservées dans l'Union européenne |
+
+Écartées : la base gratuite de Render (supprimée au bout de 30 jours) ; Supabase (mise en pause
+après une semaine de faible activité) ; MongoDB Atlas (base de documents, sans tables) ; Elastic
+Cloud (essai de 14 jours seulement) ; et les journaux de Render rapatriés à la main (conservés
+7 jours seulement).
+
+### Ce qui est enregistré
+
+Une ligne par requête `POST /predict`, dans la table `predictions` :
+
+| Colonne | Contenu | Sert à |
+|---|---|---|
+| `identifiant_requete` | le code renvoyé au client dans sa réponse | relier une réponse à sa ligne, et une erreur 500 à sa trace dans le journal |
+| `horodatage` | l'heure d'arrivée, en UTC | découper par période |
+| `statut` | `200`, `422` ou `500` | le **taux d'erreur** |
+| `latence_ms` | la durée de toute la requête, vue par le serveur | la **latence**, et ses anomalies |
+| `inference_ms` | la durée du calcul par le modèle seul | savoir si le temps se perd dans le modèle ou autour |
+| `score_risque`, `decision` | les sorties du modèle | la **distribution des scores**, la dérive des prédictions |
+| `version_modele`, `version_code` | le modèle et le commit en service | comparer des versions |
+| `entrees` | les **535 variables reçues** (JSON) | la **dérive des données** |
+| `erreurs` | pour un refus (422) : les champs en cause et la règle non respectée | les causes de refus |
+
+Selon la réponse : une prédiction réussie (200) a toutes les colonnes ; un refus (422) a ses
+`erreurs`, **sans les valeurs reçues** ; une erreur interne (500) n'a que l'identifiant, l'heure, la
+latence et la version. `/health`, `/docs` et les autres routes ne sont pas enregistrées.
+
+**Volume** : une demande occupe environ 6 Ko dans la base (PostgreSQL compresse le JSON), contre
+20 Ko en texte. 1 Go représente donc environ **150 000 requêtes**.
+
+### Protection des données (RGPD)
+
+Les entrées ne contiennent ni nom ni identifiant client. Mais la combinaison de l'âge au jour près,
+du revenu, du nombre d'enfants, de la situation familiale et de centaines d'autres variables peut
+permettre de retrouver une personne : ce sont des **données personnelles pseudonymisées**, qui
+restent soumises au RGPD.
+
+| Mesure | Mise en œuvre |
+|---|---|
+| Durée de conservation définie | **90 jours** : un trimestre, assez pour comparer des périodes. Les lignes plus anciennes sont effacées automatiquement à chaque démarrage de l'API |
+| Minimisation | pour une requête refusée, ni les entrées ni les valeurs fautives ne sont gardées |
+| Hébergement | dans l'Union européenne (Francfort) |
+| Accès | l'adresse de la base, qui contient son mot de passe, est un secret rangé dans Render (`DATABASE_URL`), jamais écrit dans le dépôt ni dans un journal |
+| Séparation des essais | les tests utilisent une autre variable (`URL_POSTGRES_ESSAIS`) et une base locale ; `DATABASE_URL` est retirée avant leur lancement : ils ne peuvent pas écrire dans la base de production |
+
+### Une panne de la base n'arrête pas le service
+
+| Situation | Comportement |
+|---|---|
+| Chaque requête | la ligne est écrite **après** l'envoi de la réponse : le client n'attend jamais la base |
+| La base ne répond pas au démarrage | l'API démarre quand même ; `/health` indique `stockage: en_echec` |
+| Une écriture échoue | aucune erreur pour le client ; la ligne complète est écrite dans le journal de Render (conservé 7 jours) |
+| Juste après un échec | un **disjoncteur** suspend les écritures pendant 30 s (les lignes vont directement dans le journal), puis on réessaie : une base en panne n'occupe pas le serveur |
+| Attente maximale | 3 s par écriture (10 s au démarrage, le temps que Neon se réveille) |
+| Après chaque déploiement | le pipeline exige `stockage: actif` : une variable oubliée ou fausse fait échouer le déploiement |
+
+Mesuré sur un poste, avec une adresse de base volontairement fausse : les prédictions répondent à
+la même vitesse, aucune tentative d'écriture n'a lieu pendant la pause du disjoncteur, et les
+lignes sont gardées dans le journal.
+
+### Limites assumées
+
+- L'effacement des lignes de plus de 90 jours a lieu au démarrage de l'API, fréquent sur Render
+  (réveils, déploiements). Un serveur jamais redémarré demanderait une tâche planifiée.
+- Les deux requêtes de l'essai en ligne du pipeline (exemples « crédit accordé » et « demande
+  invalide ») sont enregistrées à chaque déploiement. Elles sont reconnaissables à leurs entrées,
+  identiques à ces exemples.
+- Les écritures partagent les fils du serveur avec les prédictions. Pour un fort trafic, un fil
+  dédié aux écritures, avec une file d'attente, les isolerait complètement.
+
+### Configuration
+
+En production, une seule variable d'environnement, définie dans les réglages du service Render :
+`DATABASE_URL`, l'adresse de connexion fournie par Neon. La table est créée par l'API au premier
+démarrage. Sans cette variable, l'enregistrement est simplement désactivé.
 
 ---
 
@@ -396,6 +494,21 @@ La couverture est mesurée sur `api/`, **branches comprises** (chaque `if` parco
 sens). En dessous de **95 %**, la commande échoue, et le pipeline CI/CD devient rouge.
 Couverture actuelle : 100 %.
 
+Les tests du stockage sur un **vrai PostgreSQL** ne tournent que si une base d'essai est fournie.
+Sur un poste avec Docker :
+
+```bash
+# Une base PostgreSQL 18.7 jetable, joignable seulement depuis le poste, supprimée à l'arrêt
+docker run -d --rm --name postgres-essais -e POSTGRES_PASSWORD=essais_locaux -e POSTGRES_DB=scoring \
+  -p 127.0.0.1:5433:5432 postgres:18.7
+
+URL_POSTGRES_ESSAIS=postgresql://postgres:essais_locaux@127.0.0.1:5433/scoring uv run pytest
+
+docker stop postgres-essais
+```
+
+Ces tests effacent la table à chaque essai : ils refusent toute base qui n'est pas locale.
+
 ### Ce que vérifie chaque groupe de tests
 
 | Groupe | Ce qu'il prouve | Risque couvert |
@@ -409,10 +522,16 @@ Couverture actuelle : 100 %.
 | **Erreurs** (`test_api.py`) | format des `422`, `404` et `405` en JSON, `500` sans aucun détail technique et retrouvable dans le journal | une fuite d'informations internes ; une erreur du client déguisée en panne |
 | **Chargement unique** (`test_api.py`) | un seul chargement, au démarrage, avant toute demande ; démarrage refusé sans modèle | un rechargement à chaque demande (exigence de l'énoncé) |
 | **Documentation** (`test_api.py`) | chaque exemple publié dans Swagger, envoyé tel quel, donne le résultat annoncé | une démo qui échoue au premier clic |
+| **Stockage, logique** (`test_stockage.py`, sur une fausse base) | désactivé sans base ; table créée et lignes de plus de 90 jours effacées au démarrage ; écriture complète ; une base en panne au démarrage ou à l'écriture ne lève aucune erreur et garde la ligne dans le journal ; le mot de passe n'apparaît jamais dans le journal ; disjoncteur de 30 s ; attente de 3 s | une panne de la base qui casserait le service ; des données perdues sans trace ; un secret dans les journaux |
+| **Stockage, vrai SQL** (`test_stockage_postgres.py`, sur PostgreSQL 18) | colonnes et types de la table ; une prédiction relue à l'identique (score au dernier chiffre) ; un refus avec ses erreurs ; effacement à 90 jours (91 jours effacé, 89 gardé) ; redémarrage sans perte | un SQL valide dans le code mais refusé par la base |
+| **Suivi des requêtes** (`test_api.py`) | une prédiction enregistrée avec les 535 entrées, le même identifiant et le même score que la réponse ; un refus sans les valeurs reçues ; une erreur 500 sous l'identifiant renvoyé ; `/health` et `/docs` non enregistrées ; l'état du stockage dans `/health` | des données de production incomplètes, incohérentes ou trop intrusives |
 
 Le test de **justesse** utilise des données du projet précédent, qui ne sont pas dans ce dépôt :
 il tourne sur le poste où elles se trouvent, et il est sauté (« skipped ») ailleurs, notamment
-dans le pipeline CI/CD. Tous les autres tests n'utilisent que des fichiers du dépôt.
+dans le pipeline CI/CD. Les tests du stockage sur vrai PostgreSQL sont sautés sans base d'essai,
+sauf sur la machine Linux du pipeline, où ils sont **obligatoires** : si la base manquait, ils
+échoueraient au lieu de disparaître en silence. Tous les autres tests n'utilisent que des fichiers
+du dépôt.
 
 **Les tests ont été eux-mêmes vérifiés** : chaque groupe a été confronté à une erreur introduite
 volontairement dans le code (par exemple `>` à la place de `≥`, ou un rechargement du modèle à
@@ -441,7 +560,8 @@ Le pipeline est décrit dans `.github/workflows/pipeline.yml` (GitHub Actions).
 | Installer libomp (macOS seulement) | `brew install libomp` | |
 | Installer uv 0.12.5 et Python 3.11.16 | `astral-sh/setup-uv` | |
 | Installer exactement les versions du verrou | `uv sync --locked` | `uv.lock` ne correspond plus à `pyproject.toml` |
-| Lancer les tests et mesurer la couverture | `uv run pytest --cov` | un test échoue, ou la couverture passe sous 95 % |
+| Démarrer un PostgreSQL d'essai (Linux seulement) | `docker run … postgres:18.7` (image épinglée par son empreinte) | la base ne démarre pas |
+| Lancer les tests et mesurer la couverture | `uv run pytest --cov` | un test échoue, la couverture passe sous 95 %, ou (sous Linux) les tests sur vrai PostgreSQL ne peuvent pas tourner |
 | **Essai réel** : lancer le vrai serveur, l'appeler avec les commandes de ce README | `uv run uvicorn api.main:app`, puis `curl` ou PowerShell | le serveur ne démarre pas, le modèle est chargé plus d'une fois, ou la réponse n'est pas « accorde » |
 
 L'essai réel complète les tests : ceux-ci appellent l'API **en mémoire**, alors que l'essai lance
@@ -470,6 +590,7 @@ publiée :
 | Demander à Render de déployer **l'image publiée, désignée par son empreinte** | `curl` vers le déclencheur de Render, rangé dans le secret `RENDER_DEPLOY_HOOK`, avec `imgURL=<image>@sha256:…` | l'empreinte manque, ou Render refuse la demande |
 | **Attendre la nouvelle version** | interroger `/health` sur l'adresse publique jusqu'à ce que `version_code` soit le commit qui vient d'être publié (10 minutes au plus) | la nouvelle version ne répond pas à temps |
 | **Essai réel en ligne** | l'exemple « crédit accordé » et l'exemple invalide, envoyés à l'adresse publique | le score n'est pas **exactement** le score attendu, la décision n'est pas « accorde », ou l'exemple invalide n'est pas refusé (422) |
+| **Vérifier le stockage en production** | interroger `/health` jusqu'à `stockage: actif` (30 s au plus) | la base n'est pas configurée sur Render (`desactive`) ou ne répond pas (`en_echec`) |
 
 Sans l'attente de la nouvelle version, l'essai pourrait interroger **l'ancienne**, qui continue de
 répondre pendant que Render démarre la nouvelle : le pipeline serait vert sans rien prouver.
