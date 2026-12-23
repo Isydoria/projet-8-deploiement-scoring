@@ -17,7 +17,9 @@ import pytest
 from psycopg import OperationalError
 from psycopg.types.json import Jsonb
 
-from api.stockage import ACTIF, DESACTIVE, EN_ECHEC, VARIABLE_URL, Stockage
+from api.stockage import (
+    ACTIF, DELAI_CONNEXION_S, DELAI_ECRITURE_S, DESACTIVE, EN_ECHEC, PAUSE_APRES_ECHEC_S, VARIABLE_URL, Stockage,
+)
 
 URL_FACTICE = "postgresql://utilisateur:motdepasse@base-factice/scoring"
 
@@ -46,6 +48,7 @@ class FauxPool:
         self.url = url
         self.reglages = reglages
         self.instructions: list = []
+        self.delais: list = []  # le délai d'attente demandé à chaque prise de connexion
         self.en_panne = False
         self.ouvert = False
 
@@ -54,13 +57,24 @@ class FauxPool:
 
     @contextmanager
     def connection(self, timeout=None):
+        self.delais.append(timeout)
         yield FausseConnexion(self)
 
     def close(self, timeout: float = 5.0) -> None:
         self.ouvert = False
 
 
-def stockage_factice(en_panne: bool = False) -> tuple[Stockage, list]:
+class FausseHorloge:
+    """Une horloge qu'on avance à la main : le test n'attend pas 30 vraies secondes."""
+
+    def __init__(self) -> None:
+        self.maintenant = 1000.0
+
+    def __call__(self) -> float:
+        return self.maintenant
+
+
+def stockage_factice(en_panne: bool = False, horloge=None) -> tuple[Stockage, list]:
     """Un stockage branché sur une fausse base. Renvoie aussi la liste des pools créés,
     pour que le test puisse regarder ce que la base a reçu."""
     pools: list[FauxPool] = []
@@ -71,7 +85,7 @@ def stockage_factice(en_panne: bool = False) -> tuple[Stockage, list]:
         pools.append(pool)
         return pool
 
-    return Stockage(URL_FACTICE, fabrique_pool=fabrique), pools
+    return Stockage(URL_FACTICE, fabrique_pool=fabrique, horloge=horloge or FausseHorloge()), pools
 
 
 def ligne_prediction() -> dict:
@@ -202,14 +216,16 @@ def test_adresse_de_la_base_jamais_dans_le_journal(caplog):
 # ── S6. Retour à la normale ────────────────────────────────────────────────
 
 def test_retour_a_actif_apres_une_panne_et_table_creee_a_ce_moment():
-    """Prouve qu'après une panne au démarrage, la première écriture réussie crée la table
-    puis repasse le stockage « actif ».
+    """Prouve qu'après une panne au démarrage, la première écriture réussie (une fois la
+    pause du disjoncteur passée) crée la table puis repasse le stockage « actif ».
     Risque couvert : un stockage bloqué en échec pour toujours après une panne passagère,
     ou des écritures dans une table qui n'existe pas encore."""
-    stockage, pools = stockage_factice(en_panne=True)
+    horloge = FausseHorloge()
+    stockage, pools = stockage_factice(en_panne=True, horloge=horloge)
     stockage.ouvrir()
     assert stockage.etat == EN_ECHEC
-    pools[0].en_panne = False  # la base revient
+    pools[0].en_panne = False  # la base revient…
+    horloge.maintenant += PAUSE_APRES_ECHEC_S + 1  # …et la pause du disjoncteur est passée
     stockage.enregistrer(ligne_prediction())
     sql = [s for s, _ in pools[0].instructions]
     assert "CREATE TABLE IF NOT EXISTS predictions" in sql[0]
@@ -235,3 +251,47 @@ def test_adresse_vide_equivaut_a_desactive(vide):
     """Prouve qu'une variable DATABASE_URL définie mais vide désactive le stockage, au
     lieu de tenter une connexion vers nulle part."""
     assert Stockage(vide).etat == DESACTIVE
+
+
+# ── S8. Le disjoncteur et l'attente courte ─────────────────────────────────
+
+def test_disjoncteur_aucune_tentative_pendant_30_s_apres_un_echec(caplog):
+    """Prouve qu'après un échec, aucune écriture n'est tentée pendant 30 s : la ligne va
+    directement dans le journal. Passé ce délai, on réessaie, et une réussite repasse
+    l'état « actif ».
+    Risque couvert : une base en panne qui occuperait un fil du serveur à chaque requête,
+    jusqu'à faire attendre les prédictions elles-mêmes (constaté en essai : 10 s par écriture)."""
+    horloge = FausseHorloge()
+    stockage, pools = stockage_factice(horloge=horloge)
+    stockage.ouvrir()
+    pools[0].en_panne = True
+    stockage.enregistrer(ligne_prediction())          # échec : le disjoncteur s'ouvre
+    assert stockage.etat == EN_ECHEC
+    tentatives = len(pools[0].delais)
+
+    horloge.maintenant += PAUSE_APRES_ECHEC_S - 1     # 29 s plus tard : toujours en pause
+    with caplog.at_level(logging.WARNING, logger="api.stockage"):
+        stockage.enregistrer(ligne_prediction())
+    assert len(pools[0].delais) == tentatives          # aucune tentative auprès de la base
+    assert "Stockage en pause après un échec — ligne non enregistrée" in caplog.text
+    assert ligne_prediction()["identifiant_requete"] in caplog.text  # la ligne est gardée
+
+    pools[0].en_panne = False                          # la base revient
+    horloge.maintenant += 2                            # 31 s après l'échec : on réessaie
+    stockage.enregistrer(ligne_prediction())
+    assert len(pools[0].delais) > tentatives
+    assert pools[0].instructions[-1][0].startswith("INSERT INTO predictions")
+    assert stockage.etat == ACTIF
+
+
+def test_attente_courte_pour_les_ecritures_longue_au_demarrage():
+    """Prouve que l'écriture n'attend la base que 3 s, contre 10 s au démarrage (le temps
+    que Neon se réveille).
+    Risque couvert : de longues attentes répétées à chaque requête quand la base répond mal."""
+    stockage, pools = stockage_factice()
+    stockage.ouvrir()
+    assert set(pools[0].delais) == {DELAI_CONNEXION_S}
+    pools[0].delais.clear()
+    stockage.enregistrer(ligne_prediction())
+    assert pools[0].delais == [DELAI_ECRITURE_S]
+    assert (DELAI_ECRITURE_S, DELAI_CONNEXION_S) == (3.0, 10.0)

@@ -16,11 +16,16 @@ Trois règles de conception, décidées pour le projet :
 3. Une panne de la base ne doit JAMAIS empêcher une prédiction : toute erreur d'écriture
    est attrapée, et la ligne complète est écrite dans le journal à la place, pour ne pas
    la perdre (Render garde ce journal 7 jours).
+   Elle ne doit pas non plus encombrer le serveur : les écritures ont lieu dans les mêmes
+   fils que les prédictions. D'où une attente courte (3 s) et un « disjoncteur » : après
+   un échec, on n'essaie plus d'écrire pendant 30 s (les lignes vont directement dans le
+   journal), puis on réessaie.
 """
 
 import json
 import logging
 import os
+import time
 
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -36,10 +41,19 @@ VARIABLE_URL = "DATABASE_URL"
 # 90 jours : un trimestre d'historique, assez pour comparer des périodes et suivre la dérive.
 DUREE_CONSERVATION_JOURS = 90
 
-# Délai maximal pour obtenir une connexion, en secondes. Chez Neon, la base s'endort après
-# 5 minutes sans requête ; son réveil prend environ une seconde. 10 s laissent de la marge
-# sans bloquer longtemps le démarrage de l'API si la base est vraiment indisponible.
+# Délais maximaux pour obtenir une connexion, en secondes. Chez Neon, la base s'endort après
+# 5 minutes sans requête ; son réveil prend environ une seconde.
+#   - au démarrage : 10 s, de la marge, sans bloquer longtemps si la base est en panne ;
+#   - pour une écriture : 3 s seulement. Une écriture occupe un fil du serveur, le même que
+#     ceux des prédictions : une longue attente répétée à chaque requête finirait, sous
+#     charge, par faire attendre les prédictions elles-mêmes (constaté en essai : 10 s par
+#     écriture avec une adresse fausse).
 DELAI_CONNEXION_S = 10.0
+DELAI_ECRITURE_S = 3.0
+
+# Le disjoncteur : après un échec, aucune tentative d'écriture pendant 30 s. Une base en
+# panne ne coûte alors plus rien au serveur ; les lignes de cette période vont dans le journal.
+PAUSE_APRES_ECHEC_S = 30.0
 
 # États possibles, affichés par /health (champ « stockage ») :
 DESACTIVE = "desactive"  # aucune base configurée : c'est normal hors production
@@ -101,13 +115,16 @@ class Stockage:
     sont préparées une fois (méthode `ouvrir`), puis réutilisées par toutes les requêtes.
     """
 
-    def __init__(self, url: str | None, fabrique_pool=ConnectionPool) -> None:
-        # `fabrique_pool` permet aux tests de remplacer la vraie base par une fausse.
+    def __init__(self, url: str | None, fabrique_pool=ConnectionPool, horloge=time.monotonic) -> None:
+        # `fabrique_pool` et `horloge` permettent aux tests de remplacer la vraie base par une
+        # fausse, et de faire avancer le temps sans attendre 30 s.
         self._url = url or None
         self._fabrique_pool = fabrique_pool
+        self._horloge = horloge
         self._pool = None
         self._table_prete = False
         self._etat = ACTIF if self._url else DESACTIVE
+        self._reessai_apres = 0.0  # le disjoncteur : pas de tentative avant cet instant
 
     @classmethod
     def depuis_environnement(cls) -> "Stockage":
@@ -145,7 +162,7 @@ class Stockage:
         # wait=False : le gestionnaire ouvre ses connexions en arrière-plan, sans bloquer.
         self._pool.open(wait=False)
         try:
-            self._preparer_table()
+            self._preparer_table(DELAI_CONNEXION_S)
             with self._pool.connection(timeout=DELAI_CONNEXION_S) as connexion:
                 effacees = connexion.execute(EFFACEMENT, (DUREE_CONSERVATION_JOURS,)).rowcount
             self._etat = ACTIF
@@ -154,28 +171,37 @@ class Stockage:
                 effacees, DUREE_CONSERVATION_JOURS,
             )
         except Exception as erreur:  # noqa: BLE001 — aucune erreur de la base ne doit arrêter l'API
-            self._etat = EN_ECHEC
+            self._declencher_disjoncteur()
             journal.error("Stockage indisponible au démarrage (%s) : %s", type(erreur).__name__, erreur)
 
     def enregistrer(self, ligne: dict) -> None:
         """Écrit une ligne dans la table. Appelée APRÈS l'envoi de la réponse au client.
 
         Ne lève jamais d'exception : en cas d'échec, la ligne complète est écrite dans le
-        journal, et l'état passe « en_echec ». Une écriture réussie le repasse « actif ».
+        journal, l'état passe « en_echec » et le disjoncteur s'ouvre pour 30 s. Pendant ces
+        30 s, aucune tentative : la ligne va directement dans le journal. Ensuite, on
+        réessaie ; une écriture réussie repasse l'état « actif ».
         """
         if self._url is None:
             return
+        if self._horloge() < self._reessai_apres:
+            # Disjoncteur ouvert : la base a échoué il y a moins de 30 s, on ne la sollicite pas.
+            journal.warning(
+                "Stockage en pause après un échec — ligne non enregistrée : %s",
+                json.dumps(ligne, default=str, ensure_ascii=False),
+            )
+            return
         try:
-            self._preparer_table()  # au cas où la base était indisponible au démarrage
+            self._preparer_table(DELAI_ECRITURE_S)  # au cas où la base était indisponible au démarrage
             valeurs = {c: ligne.get(c) for c in COLONNES}
             for c in COLONNES_JSON:
                 if valeurs[c] is not None:
                     valeurs[c] = Jsonb(valeurs[c])
-            with self._pool.connection(timeout=DELAI_CONNEXION_S) as connexion:
+            with self._pool.connection(timeout=DELAI_ECRITURE_S) as connexion:
                 connexion.execute(INSERTION, valeurs)
             self._etat = ACTIF
         except Exception as erreur:  # noqa: BLE001 — la surveillance ne doit jamais casser le service
-            self._etat = EN_ECHEC
+            self._declencher_disjoncteur()
             # La ligne complète va dans le journal : elle n'est pas perdue (7 jours chez Render).
             journal.error(
                 "Écriture en base impossible (%s) : %s — ligne non enregistrée : %s",
@@ -188,10 +214,15 @@ class Stockage:
             self._pool.close()
             self._pool = None
 
-    def _preparer_table(self) -> None:
+    def _declencher_disjoncteur(self) -> None:
+        """Après un échec : état « en_echec », et plus aucune tentative pendant 30 s."""
+        self._etat = EN_ECHEC
+        self._reessai_apres = self._horloge() + PAUSE_APRES_ECHEC_S
+
+    def _preparer_table(self, delai: float) -> None:
         """Crée la table et son index s'ils n'existent pas (une seule fois par démarrage)."""
         if self._table_prete:
             return
-        with self._pool.connection(timeout=DELAI_CONNEXION_S) as connexion:
+        with self._pool.connection(timeout=delai) as connexion:
             connexion.execute(CREATION_TABLE)
         self._table_prete = True
