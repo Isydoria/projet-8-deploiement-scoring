@@ -41,12 +41,15 @@ def demande_valide(exemples) -> dict:
 # ── I1. Santé ───────────────────────────────────────────────────────────────
 
 def test_sante_repond_avec_la_version_du_modele(client, monkeypatch):
-    """Prouve que l'API répond et dit quel modèle tourne.
+    """Prouve que l'API répond et dit quel modèle tourne. Dans les tests, aucune base n'est
+    configurée : le stockage est « desactive ».
     Risque couvert : après un déploiement, ne pas savoir quel modèle est en service."""
     monkeypatch.delenv("VERSION_CODE", raising=False)
     reponse = client.get("/health")
     assert reponse.status_code == 200
-    assert reponse.json() == {"statut": "ok", "version_modele": "scoring-credit v1", "version_code": "inconnue"}
+    assert reponse.json() == {
+        "statut": "ok", "version_modele": "scoring-credit v1", "version_code": "inconnue", "stockage": "desactive",
+    }
 
 
 @pytest.mark.parametrize(
@@ -357,3 +360,122 @@ def test_page_swagger_accessible(client):
     reponse = client.get("/docs")
     assert reponse.status_code == 200
     assert "text/html" in reponse.headers["content-type"]
+
+
+# ── I10. Suivi des requêtes dans la base de production (étape 3) ───────────
+# Le vrai stockage est remplacé par un « espion » qui garde les lignes reçues : on vérifie
+# ainsi CE QUE l'API enregistre, sans base de données. Le client de test attend la fin des
+# tâches lancées après la réponse : les lignes sont donc là quand la requête revient.
+
+class StockageEspion:
+    """Imite api.stockage.Stockage : garde les lignes, et affiche l'état qu'on lui donne."""
+
+    def __init__(self, etat: str = "actif") -> None:
+        self.etat = etat
+        self.lignes: list[dict] = []
+
+    def enregistrer(self, ligne: dict) -> None:
+        self.lignes.append(ligne)
+
+
+@pytest.fixture
+def espion(client):
+    """Branche un espion à la place du stockage, le temps d'un test."""
+    precedent = app.state.stockage
+    app.state.stockage = StockageEspion()
+    yield app.state.stockage
+    app.state.stockage = precedent
+
+
+def test_prediction_enregistree_avec_ses_entrees_et_ses_temps(client, espion, demande_valide, monkeypatch):
+    """Prouve qu'une prédiction réussie est enregistrée une fois, avec : le MÊME identifiant
+    et le même score que la réponse, les 535 entrées telles que reçues, la latence et le
+    temps d'inférence, les versions, et l'heure d'arrivée en UTC.
+    Risque couvert : des données de production incomplètes ou incohérentes, inutilisables
+    pour le monitoring et l'analyse de dérive."""
+    monkeypatch.setenv("VERSION_CODE", "abc1234")
+    reponse = envoyer(client, demande_valide)
+    assert reponse.status_code == 200
+    assert len(espion.lignes) == 1
+    ligne = espion.lignes[0]
+    corps = reponse.json()
+    assert ligne["identifiant_requete"] == corps["identifiant_requete"]
+    assert ligne["statut"] == 200
+    assert ligne["score_risque"] == corps["score_risque"]
+    assert ligne["decision"] == corps["decision"]
+    assert ligne["entrees"] == demande_valide          # les 535 variables, valeurs vides comprises
+    assert len(ligne["entrees"]) == 535
+    assert 0 < ligne["inference_ms"] <= ligne["latence_ms"]
+    assert ligne["version_modele"] == "scoring-credit v1"
+    assert ligne["version_code"] == "abc1234"
+    assert ligne["horodatage"].utcoffset().total_seconds() == 0  # heure UTC, avec fuseau
+    assert "erreurs" not in ligne
+
+
+def test_requete_refusee_enregistree_sans_les_valeurs_recues(client, espion, exemples):
+    """Prouve qu'une requête refusée (422) est enregistrée avec ses champs en cause et la
+    règle non respectée, mais SANS les valeurs reçues, ni entrées, ni score.
+    Risque couvert : un taux d'erreur incalculable, ou des données personnelles gardées
+    sans nécessité (minimisation, RGPD)."""
+    reponse = envoyer(client, exemples["invalide"]["demande"])
+    assert reponse.status_code == 422
+    (ligne,) = espion.lignes
+    assert ligne["statut"] == 422
+    assert [(e["champ"], e["type"]) for e in ligne["erreurs"]] == champs_et_types(reponse)
+    assert all(set(e) == {"champ", "type"} for e in ligne["erreurs"])  # aucune « valeur_recue »
+    assert "entrees" not in ligne and "score_risque" not in ligne
+    assert ligne["latence_ms"] > 0
+
+
+def test_erreur_interne_enregistree_sous_le_meme_identifiant(monkeypatch, demande_valide):
+    """Prouve qu'une erreur 500 est enregistrée sous l'identifiant renvoyé au client, sans
+    entrées ni score.
+    Risque couvert : des pannes absentes du taux d'erreur, ou impossibles à relier à leur
+    trace dans le journal."""
+    def panne(self, donnees):
+        raise RuntimeError("détail interne confidentiel")
+
+    monkeypatch.setattr(ModeleScoring, "scores", panne)
+    with TestClient(app, raise_server_exceptions=False) as client_panne:
+        app.state.stockage = espion_local = StockageEspion()
+        reponse = envoyer(client_panne, demande_valide)
+    assert reponse.status_code == 500
+    (ligne,) = espion_local.lignes
+    assert ligne["statut"] == 500
+    assert ligne["identifiant_requete"] == reponse.json()["identifiant_requete"]
+    assert "entrees" not in ligne and "score_risque" not in ligne
+
+
+def test_autres_routes_non_enregistrees(client, espion):
+    """Prouve que seules les requêtes de prédiction sont enregistrées : ni /health (appelée
+    toutes les quelques secondes par Render), ni la documentation, ni un mauvais verbe.
+    Risque couvert : une table envahie de lignes inutiles, qui fausseraient les statistiques."""
+    client.get("/health")
+    client.get("/docs")
+    client.get("/predict")  # 405
+    assert espion.lignes == []
+
+
+@pytest.mark.parametrize("etat", ["desactive", "actif", "en_echec"])
+def test_sante_annonce_l_etat_du_stockage(client, espion, etat):
+    """Prouve que /health affiche l'état du stockage, pour que le pipeline puisse exiger
+    « actif » après un déploiement.
+    Risque couvert : un stockage en panne (ou mal configuré) qui passerait inaperçu."""
+    espion.etat = etat
+    assert client.get("/health").json()["stockage"] == etat
+
+
+def test_erreur_interne_hors_prediction_non_enregistree(monkeypatch):
+    """Prouve qu'une erreur 500 sur une autre route que /predict donne bien un 500 avec un
+    identifiant, mais n'écrit rien dans la base (seules les prédictions sont suivies).
+    Risque couvert : des lignes sans rapport avec le modèle dans les données de production."""
+    def panne():
+        raise RuntimeError("panne simulée")
+
+    monkeypatch.setattr("api.main.version_code", panne)
+    with TestClient(app, raise_server_exceptions=False) as client_panne:
+        app.state.stockage = espion_local = StockageEspion()
+        reponse = client_panne.get("/health")
+    assert reponse.status_code == 500
+    uuid.UUID(reponse.json()["identifiant_requete"])
+    assert espion_local.lignes == []
