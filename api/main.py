@@ -1,10 +1,11 @@
 """L'API de scoring crédit : les routes, les réponses et les erreurs.
 
-Rôle de ce fichier (un fichier par rôle dans api/) : relier les deux autres.
+Rôle de ce fichier (un fichier par rôle dans api/) : relier les autres.
 - api/contrat.py fournit la classe `Demande`, qui contrôle les 535 variables reçues ;
 - api/modele.py fournit le modèle, qui calcule le score et la décision ;
-- ici : les deux routes, la forme des réponses, le traitement des erreurs, et la
-  documentation affichée par Swagger (adresse /docs).
+- api/stockage.py enregistre chaque requête de prédiction dans la base de production ;
+- ici : les deux routes, la forme des réponses, le traitement des erreurs, le suivi des
+  requêtes, et la documentation affichée par Swagger (adresse /docs).
 
 Lancement, depuis la racine du dépôt :
 
@@ -18,6 +19,8 @@ import math
 import os
 import time
 import uuid
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 import pandas as pd
@@ -25,14 +28,22 @@ from fastapi import Body, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from api.contrat import EXEMPLES, Demande
 from api.modele import ModeleScoring
+from api.stockage import Stockage
 
 # Journal du serveur. On écrit dans celui d'uvicorn, déjà configuré pour s'afficher
-# (lignes « INFO: » et « ERROR: »). La journalisation structurée des demandes viendra à
-# l'étape 3 ; ici, on note seulement le chargement du modèle et les erreurs inattendues.
+# (lignes « INFO: » et « ERROR: ») : chargement du modèle, erreurs inattendues. Les
+# données de chaque requête, elles, vont dans la base de production (api/stockage.py).
 journal = logging.getLogger("uvicorn.error")
+
+# Le module de stockage écrit dans son propre journal (« api.stockage ») : on le rattache
+# à celui d'uvicorn, pour que ses messages (base prête, écriture impossible…) s'affichent
+# au même endroit, dans les journaux de Render.
+logging.getLogger("api.stockage").parent = journal
 
 
 # ── Chargement unique du modèle ─────────────────────────────────────────────
@@ -94,6 +105,15 @@ class ReponseSante(BaseModel):
         ),
         examples=["05a39e3"],
     )
+    stockage: Literal["desactive", "actif", "en_echec"] = Field(
+        description=(
+            "État de l'enregistrement des requêtes dans la base de production : « desactive » "
+            "si aucune base n'est configurée (normal hors production), « actif » si la base "
+            "répond, « en_echec » si la dernière écriture a échoué (des lignes manquent alors "
+            "dans la base). Les prédictions, elles, fonctionnent dans tous les cas."
+        ),
+        examples=["actif"],
+    )
 
 
 class DetailErreur(BaseModel):
@@ -125,9 +145,28 @@ class ErreurInterne(BaseModel):
     )
 
 
+# ── Ouverture unique du stockage ────────────────────────────────────────────
+
+@asynccontextmanager
+async def cycle_de_vie(application: FastAPI):
+    """Au démarrage : prépare le stockage UNE fois, comme le modèle. À l'arrêt : le ferme.
+
+    Sans DATABASE_URL, le stockage est désactivé et l'API fonctionne normalement. Si la
+    base ne répond pas, l'API démarre quand même (voir api/stockage.py).
+    `run_in_threadpool` : l'ouverture attend la base (jusqu'à 10 s si elle est endormie
+    ou en panne) ; on l'exécute dans un fil séparé pour ne pas bloquer le serveur.
+    """
+    stockage = Stockage.depuis_environnement()
+    await run_in_threadpool(stockage.ouvrir)
+    application.state.stockage = stockage
+    yield
+    await run_in_threadpool(stockage.fermer)
+
+
 # ── L'application ───────────────────────────────────────────────────────────
 
 app = FastAPI(
+    lifespan=cycle_de_vie,
     title="API de scoring crédit — Prêt à Dépenser",
     description=(
         "Calcule le **score de risque de défaut** d'un client à partir de ses 535 variables "
@@ -194,6 +233,9 @@ async def erreur_de_validation(request: Request, erreur: RequestValidationError)
         if e["type"] != "missing":
             detail["valeur_recue"] = valeur_json(e.get("input"))
         details.append(detail)
+    # Pour la base de production : les champs en cause et la règle non respectée, SANS les
+    # valeurs reçues (minimisation des données personnelles, RGPD).
+    request.state.erreurs = [{"champ": d["champ"], "type": d["type"]} for d in details]
     return JSONResponse(status_code=422, content={"detail": details})
 
 
@@ -203,16 +245,85 @@ async def erreur_interne(request: Request, erreur: Exception) -> JSONResponse:
 
     La trace complète est écrite dans le journal du serveur, sous un identifiant unique ;
     le client reçoit ce même identifiant, qui permet de retrouver la trace.
+
+    Pour une requête de prédiction, l'identifiant est celui donné à l'arrivée de la requête
+    (voir `suivre_les_predictions`), et une ligne « 500 » est enregistrée dans la base, après
+    l'envoi de la réponse. Elle ne contient ni entrées ni score : seulement l'identifiant,
+    l'heure et la latence. Le détail de l'erreur reste dans le journal, sous cet identifiant.
     """
-    identifiant = str(uuid.uuid4())
+    identifiant = getattr(request.state, "identifiant", None) or str(uuid.uuid4())
     journal.error(
         "Erreur interne %s sur %s %s", identifiant, request.method, request.url.path,
         exc_info=erreur,
     )
+    ecriture = None
+    if getattr(request.state, "debut", None) is not None:  # requête de prédiction suivie
+        ecriture = BackgroundTask(
+            request.app.state.stockage.enregistrer, ligne_de_suivi(request, 500, avec_donnees=False)
+        )
     return JSONResponse(
         status_code=500,
         content={"detail": "Erreur interne du serveur.", "identifiant_requete": identifiant},
+        background=ecriture,
     )
+
+
+# ── Suivi des requêtes de prédiction ────────────────────────────────────────
+# Chaque requête POST /predict est enregistrée dans la base de production, quelle que soit
+# la réponse (200, 422 ou 500) : c'est la matière du monitoring (distribution des scores,
+# latence, taux d'erreur) et de l'analyse de dérive des données.
+#
+# Les informations sont rassemblées au fil de la requête dans `request.state`, un espace
+# propre à chaque requête : l'identifiant et l'heure d'arrivée (ici), les entrées, le score
+# et le temps d'inférence (dans la route), les champs en cause (dans le traitement des 422).
+
+ROUTE_SUIVIE = "/predict"
+
+
+def ligne_de_suivi(request: Request, statut: int, avec_donnees: bool = True) -> dict:
+    """La ligne à enregistrer pour cette requête, à partir de ce que `request.state` contient.
+
+    `avec_donnees=False` (erreur 500) : seulement l'identifiant, l'heure, le statut, la
+    latence et la version du code.
+    """
+    etat = request.state
+    ligne = {
+        "identifiant_requete": etat.identifiant,
+        "horodatage": etat.horodatage,
+        "statut": statut,
+        "latence_ms": (time.perf_counter() - etat.debut) * 1000,
+        "version_code": version_code(),
+    }
+    if avec_donnees:
+        for cle in ("inference_ms", "score_risque", "decision", "version_modele", "entrees", "erreurs"):
+            valeur = getattr(etat, cle, None)
+            if valeur is not None:
+                ligne[cle] = valeur
+    return ligne
+
+
+@app.middleware("http")
+async def suivre_les_predictions(request: Request, suite):
+    """Intercepteur (« middleware ») : il entoure chaque requête reçue par l'API.
+
+    Pour POST /predict seulement : il donne à la requête son identifiant et son heure
+    d'arrivée, mesure la LATENCE (toute la requête : validation des 535 champs, calcul,
+    réponse), puis programme l'écriture de la ligne dans la base APRÈS l'envoi de la
+    réponse (`background`) : le client n'attend jamais la base.
+
+    Une erreur 500 ne revient pas jusqu'ici : elle remonte au traitement `erreur_interne`,
+    qui enregistre lui-même sa ligne. Les autres routes (/health, /docs) ne sont pas suivies.
+    """
+    if request.method != "POST" or request.url.path != ROUTE_SUIVIE:
+        return await suite(request)
+    request.state.identifiant = str(uuid.uuid4())
+    request.state.horodatage = datetime.now(UTC)
+    request.state.debut = time.perf_counter()
+    reponse = await suite(request)
+    reponse.background = BackgroundTask(
+        request.app.state.stockage.enregistrer, ligne_de_suivi(request, reponse.status_code)
+    )
+    return reponse
 
 
 # ── Les routes ──────────────────────────────────────────────────────────────
@@ -237,12 +348,18 @@ def version_code() -> str:
     tags=["Surveillance"],
     summary="État de l'API",
     description=(
-        "Répond si l'API est prête. Donne la version du modèle en service et le commit du "
-        "code de l'API (« inconnue » hors de l'image construite par le pipeline)."
+        "Répond si l'API est prête. Donne la version du modèle en service, le commit du "
+        "code de l'API (« inconnue » hors de l'image construite par le pipeline), et l'état "
+        "de l'enregistrement des requêtes dans la base de production."
     ),
 )
-def sante(modele: ModeleCharge) -> ReponseSante:
-    return ReponseSante(statut="ok", version_modele=modele.version, version_code=version_code())
+def sante(modele: ModeleCharge, request: Request) -> ReponseSante:
+    return ReponseSante(
+        statut="ok",
+        version_modele=modele.version,
+        version_code=version_code(),
+        stockage=request.app.state.stockage.etat,
+    )
 
 
 @app.post(
@@ -261,17 +378,30 @@ def sante(modele: ModeleCharge) -> ReponseSante:
 def predire(
     demande: Annotated[Demande, Body(openapi_examples=EXEMPLES)],
     modele: ModeleCharge,
+    request: Request,
 ) -> ReponsePrediction:
     # Arrivée ici, la demande a déjà été contrôlée par la classe `Demande` : une demande
     # invalide n'atteint jamais le modèle (FastAPI répond 422 avant).
-    donnees = pd.DataFrame([demande.model_dump()])
+    entrees = demande.model_dump()
+    request.state.entrees = entrees  # pour la base de production (analyse de dérive)
+    donnees = pd.DataFrame([entrees])
+    # Temps d'INFÉRENCE : l'appel au modèle seul (remise en forme des catégories, puis
+    # XGBoost). L'écart avec la latence montre si le temps se perd dans le modèle ou autour.
+    debut = time.perf_counter()
     score = float(modele.scores(donnees)[0])
+    request.state.inference_ms = (time.perf_counter() - debut) * 1000
+    decision = modele.decider(score)
+    request.state.score_risque = score
+    request.state.decision = decision
+    request.state.version_modele = modele.version
     return ReponsePrediction(
         score_risque=score,
-        decision=modele.decider(score),
+        decision=decision,
         seuil=modele.seuil,
         version_modele=modele.version,
-        identifiant_requete=str(uuid.uuid4()),
+        # Le même identifiant que dans la base : il relie la réponse reçue par le client à
+        # la ligne enregistrée.
+        identifiant_requete=request.state.identifiant,
     )
 
 

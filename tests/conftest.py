@@ -8,10 +8,18 @@ son nom (par exemple `def test_…(modele):`), et pytest la lui fournit.
 (le modèle n'est pas rechargé à chaque test).
 """
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
-from api.contrat import CONTRAT
+# Sécurité : les tests ne doivent JAMAIS écrire dans la base de production. Si la variable
+# DATABASE_URL est définie sur la machine (par exemple pour lancer le notebook de dérive),
+# on la retire avant tout : l'API démarrée par les tests a alors son stockage désactivé.
+# Les tests qui ont besoin d'une vraie base utilisent URL_POSTGRES_ESSAIS, une base locale.
+os.environ.pop("DATABASE_URL", None)
+
+from api.contrat import CONTRAT  # noqa: E402 — importé après le retrait de DATABASE_URL
 from api.main import app
 from api.modele import ModeleScoring
 
