@@ -23,14 +23,19 @@ from api.stockage import ACTIF, Stockage
 
 URL = os.environ.get("URL_POSTGRES_ESSAIS")
 
+# Dans le pipeline, sur Linux, EXIGER_POSTGRES interdit de sauter ces tests : si la base
+# d'essai manquait, ils ÉCHOUERAIENT, au lieu de disparaître en silence des résultats (un
+# « 5 skipped » passe facilement inaperçu dans un pipeline vert).
 pytestmark = pytest.mark.skipif(
-    not URL, reason="URL_POSTGRES_ESSAIS absente : pas de PostgreSQL d'essai sur cette machine"
+    not URL and not os.environ.get("EXIGER_POSTGRES"),
+    reason="URL_POSTGRES_ESSAIS absente : pas de PostgreSQL d'essai sur cette machine",
 )
 
 
 @pytest.fixture
 def base_vide():
     """Une base d'essai locale, sans table « predictions » : chaque test part de zéro."""
+    assert URL, "EXIGER_POSTGRES est défini, mais URL_POSTGRES_ESSAIS est absente"
     hote = psycopg.conninfo.conninfo_to_dict(URL).get("host")
     assert hote in ("127.0.0.1", "localhost"), f"refus : {hote} n'est pas une base locale"
     with psycopg.connect(URL, autocommit=True) as connexion:

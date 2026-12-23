@@ -5,8 +5,9 @@
 #
 # 1. job « tests » : GitHub installe le projet sur des machines neuves (Linux,
 #    Windows et macOS) et lance tous les tests automatisés, avec le seuil de
-#    couverture défini dans pyproject.toml. Puis il fait un « essai réel » : il
-#    lance le vrai serveur et l'appelle avec les commandes du README, comme le
+#    couverture défini dans pyproject.toml. Sur Linux, un PostgreSQL d'essai
+#    permet d'exécuter le vrai SQL du stockage. Puis il fait un « essai réel » :
+#    il lance le vrai serveur et l'appelle avec les commandes du README, comme le
 #    ferait une personne qui découvre le dépôt ;
 # 2. job « image » : SEULEMENT si les tests sont verts sur les trois systèmes,
 #    GitHub construit l'image Docker de l'API, puis lance le conteneur et
@@ -14,8 +15,9 @@
 #    image sur GitHub Container Registry ;
 # 3. job « déploiement » : SEULEMENT après une fusion sur main, et si l'image
 #    est publiée, GitHub demande à Render de déployer CETTE image (désignée par
-#    son empreinte), attend que la nouvelle version réponde en ligne, puis
-#    l'appelle sur son adresse publique.
+#    son empreinte), attend que la nouvelle version réponde en ligne, l'appelle
+#    sur son adresse publique, puis vérifie que le stockage des données de
+#    production fonctionne.
 # ─────────────────────────────────────────────────────────────────────────────
 
 name: Pipeline CI/CD
@@ -91,13 +93,41 @@ jobs:
       - name: Installer les dépendances (uv.lock)
         run: uv sync --locked
 
-      # 5. Lancer tous les tests, avec la mesure de la couverture.
+      # 5. Sur Linux uniquement : démarrer un PostgreSQL d'essai, de la même version
+      #    que la base de production (18.7, image épinglée par son empreinte). Il sert
+      #    aux tests qui exécutent le VRAI SQL du stockage (tests/test_stockage_postgres.py).
+      #    Les machines macOS de GitHub n'ont pas Docker, et celles sous Windows ne font
+      #    tourner que des conteneurs Windows : ces tests y sont sautés. La logique du
+      #    stockage y reste couverte par les tests sur fausse base (tests/test_stockage.py).
+      #    Base jetable, joignable seulement depuis la machine (127.0.0.1) : son mot de
+      #    passe n'est pas un secret.
+      - name: Démarrer un PostgreSQL d'essai (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name postgres-essais \
+            -e POSTGRES_PASSWORD=essais_locaux -e POSTGRES_DB=scoring \
+            -p 127.0.0.1:5433:5432 \
+            postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          # Attendre qu'il accepte les connexions (30 secondes au plus).
+          for i in $(seq 1 30); do
+            docker exec postgres-essais pg_isready -U postgres -d scoring -q && break
+            sleep 1
+          done
+          docker exec postgres-essais pg_isready -U postgres -d scoring
+
+      # 6. Lancer tous les tests, avec la mesure de la couverture.
       #    Le seuil minimal (95 %, branches comprises) est lu dans pyproject.toml :
       #    en dessous, la commande échoue et le job devient rouge.
+      #    Sur Linux, EXIGER_POSTGRES interdit aux tests sur vrai PostgreSQL d'être
+      #    sautés : si la base d'essai manquait, ils échoueraient au lieu de passer
+      #    inaperçus. Ailleurs, les deux variables sont vides.
       - name: Lancer les tests et mesurer la couverture
+        env:
+          URL_POSTGRES_ESSAIS: ${{ runner.os == 'Linux' && 'postgresql://postgres:essais_locaux@127.0.0.1:5433/scoring' || '' }}
+          EXIGER_POSTGRES: ${{ runner.os == 'Linux' && '1' || '' }}
         run: uv run pytest --cov
 
-      # 6. Essai réel du serveur.
+      # 7. Essai réel du serveur.
       #    Les tests ci-dessus appellent l'API EN MÉMOIRE (client de test de
       #    FastAPI) : ils ne lancent jamais le vrai serveur. Cette étape refait le
       #    parcours exact du README : lancer le serveur, puis lui envoyer l'exemple
@@ -422,3 +452,24 @@ jobs:
           code=$(exemple invalide | curl -s -o /dev/null -w "%{http_code}" -X POST "$ADRESSE/predict" -H "Content-Type: application/json" -d @-)
           echo "Exemple invalide : HTTP $code (attendu : 422)"
           test "$code" = "422"
+
+      # 5. Le stockage des données de production fonctionne : /health doit annoncer
+      #    « actif ». Sinon (variable DATABASE_URL absente ou fausse sur Render, base
+      #    injoignable…), le déploiement échoue : une panne du stockage ne passe pas
+      #    inaperçue. Les deux requêtes de l'essai ci-dessus viennent d'être écrites
+      #    dans la base, juste après leurs réponses : d'où quelques essais espacés.
+      - name: Vérifier le stockage en production
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          for i in $(seq 1 10); do
+            etat=$(curl -s --max-time 20 "$ADRESSE/health" | python3 -c "import json, sys; print(json.load(sys.stdin).get('stockage', ''))" 2>/dev/null || echo "")
+            echo "Essai $i : stockage = ${etat:-(pas de réponse exploitable)}"
+            if [ "$etat" = "actif" ]; then
+              echo "Le stockage des données de production fonctionne."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Le stockage n'est pas « actif » en production (« desactive » : DATABASE_URL absente sur Render ; « en_echec » : base injoignable)."
+          exit 1
