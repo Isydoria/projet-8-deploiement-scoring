@@ -137,7 +137,7 @@ api/                ← le service déployé
   stockage.py         l'enregistrement de chaque requête dans la base de production (PostgreSQL)
 modele/             ← le modèle exporté, ses métadonnées et le contrat d'entrée
 tests/              ← tests automatisés (unitaires et d'intégration)
-scripts/            ← export du modèle, génération du contrat ; simulation de trafic, profilage (à venir)
+scripts/            ← export du modèle, génération du contrat, simulation de trafic, export des données de production ; profilage (à venir)
 notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
 monitoring/         ← tableau de bord                                 (à venir)
 rapports/           ← captures d'écran (preuves) ; figures, rapport d'optimisation (à venir)
@@ -148,6 +148,7 @@ Dockerfile          ← image Docker de l'API (construction en deux étapes)
 pyproject.toml      ← dépendances déclarées (production / développement), réglages des tests
 uv.lock             ← versions exactes, pour un environnement reproductible
 .gitattributes      ← fins de ligne identiques sur tous les systèmes
+.env.example        ← modèle du fichier .env (variables à définir, sans aucun secret)
 ```
 
 Les modules `api/modele.py` et `api/stockage.py` ne dépendent pas de FastAPI : on peut les
@@ -481,6 +482,59 @@ En production, une seule variable d'environnement, définie dans les réglages d
 `DATABASE_URL`, l'adresse de connexion fournie par Neon. La table est créée par l'API au premier
 démarrage. Sans cette variable, l'enregistrement est simplement désactivé.
 
+### Simuler le trafic de production
+
+Personne n'utilise encore l'API : pour alimenter le monitoring et l'analyse de dérive, le script
+`scripts/simuler_trafic.py` lui envoie des clients du jeu d'entraînement préparé au projet
+précédent, en **deux périodes** :
+
+| | Période 1 : témoin | Période 2 : avec une dérive volontaire |
+|---|---|---|
+| Clients | tirés au hasard, tels quels | **plus jeunes** : 60 % de moins de 35 ans (27,5 % dans la référence), par sélection de vrais clients |
+| Score externe `EXT_SOURCE_3` | inchangé (vide pour 19,8 % des clients de la référence) | **retiré pour environ la moitié des clients**, comme lors d'une panne partielle du fournisseur |
+| Demandes invalides | aucune | **3 %** : un champ manquant ou un revenu de 0, comme un bogue côté client |
+
+La dérive est **connue d'avance** : l'analyse doit la retrouver, et ne trouver dans la période 1
+que les écarts dus au hasard. Pour qu'elle reste réaliste :
+- quand `EXT_SOURCE_3` est retiré, les variables qui en dérivent (moyenne, nombre et écart-type des
+  scores externes) sont **recalculées** exactement comme au projet précédent (vérifié sur 2 000
+  clients). Sans ce recalcul, on fabriquerait des clients impossibles ;
+- chaque demande est vérifiée avec les règles de l'API **avant l'envoi** : une demande valide l'est
+  vraiment, une invalide l'est pour la raison prévue.
+
+```bash
+uv run python -m scripts.simuler_trafic \
+  --reference ../Projet_6/data/processed/jeu_prepare.parquet \
+  --adresse https://projet-8-deploiement-scoring-latest.onrender.com
+```
+
+Lancement du 23 décembre 2026, vers l'API en ligne : 1 000 demandes par période, environ
+17 minutes. Période 1 : 1 000 réponses `200`. Période 2 : 970 réponses `200` et **30 refus
+`422`**, exactement les demandes invalides prévues. Le script note l'instant de la bascule entre
+les périodes, et écrit dans `donnees/` (non versionné) la « vérité » de la simulation : pour chaque
+demande, sa période, ce qui a été modifié, et le client d'origine avec son vrai résultat. La base de
+production, elle, ne contient aucun identifiant de client.
+
+### Exporter les données pour l'analyse
+
+L'analyse de dérive ne lit pas la base directement : elle travaille sur un **instantané** figé et
+daté, ce qui la rend reproductible. Le script `scripts/exporter_production.py` lit la table en
+**lecture seule** et écrit `donnees/production_<date>.parquet` (non versionné) : une ligne par
+requête, avec une colonne par variable reçue, comme dans le jeu de référence.
+
+L'adresse de la base se met dans un fichier `.env`, exclu du dépôt, créé à partir du modèle
+`.env.example` :
+
+```bash
+cp .env.example .env     # puis y remplacer l'adresse factice par la vraie
+uv run --env-file .env python -m scripts.exporter_production
+```
+
+Export du 23 décembre 2026 : 2 002 requêtes. Ce sont les 2 000 de la simulation, plus les deux
+requêtes de l'essai en ligne d'un déploiement (voir [Limites assumées](#limites-assumées)).
+L'instantané contient des données personnelles pseudonymisées : il reste sur le poste, et il est
+supprimé une fois l'analyse terminée.
+
 ---
 
 ## Les tests
@@ -524,6 +578,8 @@ Ces tests effacent la table à chaque essai : ils refusent toute base qui n'est 
 | **Documentation** (`test_api.py`) | chaque exemple publié dans Swagger, envoyé tel quel, donne le résultat annoncé | une démo qui échoue au premier clic |
 | **Stockage, logique** (`test_stockage.py`, sur une fausse base) | désactivé sans base ; table créée et lignes de plus de 90 jours effacées au démarrage ; écriture complète ; une base en panne au démarrage ou à l'écriture ne lève aucune erreur et garde la ligne dans le journal ; le mot de passe n'apparaît jamais dans le journal ; disjoncteur de 30 s ; attente de 3 s | une panne de la base qui casserait le service ; des données perdues sans trace ; un secret dans les journaux |
 | **Stockage, vrai SQL** (`test_stockage_postgres.py`, sur PostgreSQL 18) | colonnes et types de la table ; une prédiction relue à l'identique (score au dernier chiffre) ; un refus avec ses erreurs ; effacement à 90 jours (91 jours effacé, 89 gardé) ; redémarrage sans perte | un SQL valide dans le code mais refusé par la base |
+| **Simulation** (`test_simulation.py`) | les variables dérivées des scores externes recalculées comme au projet précédent, cas limites compris ; une période témoin non modifiée ; une période 2 avec exactement la dérive annoncée, et rien d'autre ; des demandes toutes valides, sauf les défauts prévus | une dérive simulée différente de celle annoncée, ou des clients impossibles qui fausseraient l'analyse |
+| **Export** (`test_export.py`) | une colonne par variable, comme la référence ; une prédiction écrite par l'API relue à l'identique par l'export (sur un vrai PostgreSQL) | une analyse de dérive faite sur des données déformées |
 | **Suivi des requêtes** (`test_api.py`) | une prédiction enregistrée avec les 535 entrées, le même identifiant et le même score que la réponse ; un refus sans les valeurs reçues ; une erreur 500 sous l'identifiant renvoyé ; `/health` et `/docs` non enregistrées ; l'état du stockage dans `/health` | des données de production incomplètes, incohérentes ou trop intrusives |
 
 Le test de **justesse** utilise des données du projet précédent, qui ne sont pas dans ce dépôt :
