@@ -22,7 +22,7 @@ Ce dépôt met ce modèle en production :
 |---|---|---|
 | 1 | Contrôle de version, export du modèle | ✅ terminée |
 | 2 | API, tests automatisés, Docker, pipeline CI/CD, déploiement | ✅ terminée : API, tests (couverture 100 %), image Docker, pipeline sur Linux, Windows et macOS, déploiement automatique sur Render vérifié en ligne |
-| 3 | Stockage des données de production, analyse de la dérive, tableau de bord | 🔄 en cours : stockage des données de production fait ; dérive et tableau de bord à venir |
+| 3 | Stockage des données de production, analyse de la dérive, tableau de bord | 🔄 en cours : stockage des données de production et analyse de la dérive faits ; tableau de bord à venir |
 | 4 | Profilage et optimisation de l'inférence | ⬜ à venir |
 
 ---
@@ -138,9 +138,9 @@ api/                ← le service déployé
 modele/             ← le modèle exporté, ses métadonnées et le contrat d'entrée
 tests/              ← tests automatisés (unitaires et d'intégration)
 scripts/            ← export du modèle, génération du contrat, simulation de trafic, export des données de production ; profilage (à venir)
-notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données (à venir)
+notebooks/          ← analyse du contrat d'entrée ; analyse de la dérive des données de production
 monitoring/         ← tableau de bord                                 (à venir)
-rapports/           ← captures d'écran (preuves) ; figures, rapport d'optimisation (à venir)
+rapports/           ← captures d'écran (preuves), rapports visuels de dérive ; rapport d'optimisation (à venir)
 .github/workflows/  ← pipeline CI/CD : tests et essai réel sur Linux, Windows et macOS, image Docker, publication, déploiement
 donnees/            ← journaux de production, données de référence (non versionné)
 Dockerfile          ← image Docker de l'API (construction en deux étapes)
@@ -534,6 +534,67 @@ Export du 23 décembre 2026 : 2 002 requêtes. Ce sont les 2 000 de la simulatio
 requêtes de l'essai en ligne d'un déploiement (voir [Limites assumées](#limites-assumées)).
 L'instantané contient des données personnelles pseudonymisées : il reste sur le poste, et il est
 supprimé une fois l'analyse terminée.
+
+---
+
+## L'analyse de la dérive
+
+Le notebook [`notebooks/02_analyse_derive.ipynb`](notebooks/02_analyse_derive.ipynb) compare les
+données de production à la **référence**, les 307 511 clients sur lesquels le modèle a appris.
+Ses résultats sont enregistrés dans le notebook. Deux rapports visuels interactifs d'Evidently, un
+par période, sont dans [`rapports/derive/`](rapports/derive/) : ils s'ouvrent dans un navigateur.
+
+### La méthode
+
+| Ce qu'on mesure | Comment | Pourquoi |
+|---|---|---|
+| La dérive de chacune des 535 variables | **Evidently** : distance de Wasserstein (numériques) ou de Jensen-Shannon (catégorielles), dérive signalée à partir de 0,1 | une bibliothèque dédiée, recommandée par l'énoncé |
+| Le poids de chaque dérive | l'**importance** de la variable pour le modèle (part de son gain total) | une dérive sur une variable dont le modèle se sert peu compte peu |
+| Les valeurs manquantes | la part de vides de chaque variable, alerte à partir d'un écart de 5 points | Evidently ne compare que les valeurs présentes : une hausse des vides lui échappe |
+| La stabilité des variables clés | le **PSI**, indicateur du scoring crédit, avec une tranche à part pour les vides | il mesure à la fois le déplacement des valeurs et celui des vides |
+| La dérive des prédictions | le taux de refus, le score médian, le PSI du score | le score ne dépend que des entrées : si elles dérivent, les décisions peuvent changer |
+| Les anomalies opérationnelles | le taux d'erreur et la latence (médiane, 95e et 99e centiles) | demandées par l'énoncé (« taux d'erreur, latence anormale ») |
+
+La vérité de la simulation permet en plus de **séparer l'effet de chaque cause** et de mesurer la
+**justesse** des décisions (AUC), ce qu'une production réelle ne permettrait qu'après des mois.
+
+### Les résultats
+
+| Injecté en période 2 | Retrouvé par | Mesure |
+|---|---|---|
+| Une clientèle plus jeune | Evidently et le PSI | âge (`DAYS_BIRTH`) : 0,547 (Evidently), 0,445 (PSI) ; les variables liées à l'âge suivent (scores externes, emploi, employeur) |
+| Une panne partielle du score externe `EXT_SOURCE_3` | les valeurs manquantes et le PSI | vides de 19,8 % à 56,3 % ; PSI de 0,620. Evidently ne la voit qu'indirectement |
+| 3 % de demandes invalides | le taux d'erreur | 3,0 %, d'où une alerte ; les causes sont identifiées sans garder les valeurs reçues |
+
+- **La période témoin ne montre aucune vraie dérive.** Evidently y signale 27 fausses alarmes, toutes
+  sur des variables très souvent vides et peu utiles au modèle (0,5 % de son importance) ; les autres
+  indicateurs n'y signalent rien.
+- **La règle d'Evidently « au moins 50 % des colonnes » est trompeuse** : en période 2, seulement
+  12,1 % des colonnes dérivent, mais elles portent 49,7 % de l'importance du modèle.
+- **L'effet sur les décisions reste limité, mais réel** : le taux de refus passe de 28,8 % à 30,7 %,
+  car les deux causes se compensent en partie. La panne change pourtant la décision de 27 clients,
+  sans dégrader la justesse du modèle de façon significative.
+- **Le modèle représente presque toute la latence** (environ 380 ms sur 395 ms sur l'offre gratuite
+  de Render) : c'est la piste prioritaire de l'optimisation.
+
+### Les règles d'alerte proposées
+
+L'énoncé ne fixe aucun seuil : ceux-ci sont des choix du projet, justifiés dans le notebook.
+
+| Surveillance | Alerte si |
+|---|---|
+| Valeurs manquantes d'une variable clé | la part de vides change d'au moins 5 points |
+| PSI d'une variable clé ou du score | il dépasse 0,25 (seuil d'usage du scoring crédit) |
+| Taux d'erreur (422 et 500) | il dépasse 1 % |
+| Latence | le 95e centile dépasse le double de l'état normal, ou 1 seconde (« quasi temps réel ») |
+
+### Relancer l'analyse
+
+1. Exporter les données de production (voir [Exporter les données pour l'analyse](#exporter-les-données-pour-lanalyse)).
+2. Ouvrir le notebook avec le noyau du projet, puis tout exécuter. La cellule d'Evidently sur les 535
+   variables, avec toute la référence, prend environ **8 minutes** et environ **4,4 Go de mémoire**.
+
+Le notebook a besoin du jeu de référence du projet précédent, qui n'est pas dans ce dépôt.
 
 ---
 
