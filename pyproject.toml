@@ -73,6 +73,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
+    "evidently==0.7.23",
     "httpx2>=2.18.1",
     "ipykernel>=7.4.0",
     "mlflow==3.15.1",
