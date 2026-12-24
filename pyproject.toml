@@ -70,11 +70,18 @@ dependencies = [
 #   - pytest-cov : mesure la couverture du code par les tests (`pytest --cov=api`) ;
 #   - httpx2 : permet au client de test de FastAPI d'envoyer des requêtes à l'API en
 #     mémoire, sans démarrer de serveur. Recommandé par Starlette à la place de httpx.
+#     Sert aussi au script de simulation du trafic (scripts/simuler_trafic.py) ;
+#   - evidently : détection de la dérive des données, dans le notebook d'analyse
+#     (notebooks/02_analyse_derive.ipynb) ;
+#   - matplotlib : graphiques des notebooks. Déjà apporté par mlflow, mais déclaré ici
+#     car les notebooks l'importent directement.
 [dependency-groups]
 dev = [
     "cloudpickle==3.1.2",
+    "evidently==0.7.23",
     "httpx2>=2.18.1",
     "ipykernel>=7.4.0",
+    "matplotlib==3.11.2",
     "mlflow==3.15.1",
     "pyarrow>=25.0.1",
     "pytest>=9.2.0",
