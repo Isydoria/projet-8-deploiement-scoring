@@ -398,7 +398,8 @@ utilise des processeurs amd64, et les deux ne partagent pas forcément le proces
 
 Chaque requête de prédiction reçue par l'API en ligne est enregistrée dans une **base PostgreSQL**.
 C'est la matière du monitoring (distribution des scores, latence, taux d'erreur) et de l'analyse
-de la dérive des données.
+de la dérive des données. Les captures de la base en service sont dans
+[Preuves en images](#le-stockage-des-données-de-production).
 
 ### Où, et pourquoi là
 
@@ -433,8 +434,9 @@ Selon la réponse : une prédiction réussie (200) a toutes les colonnes ; un re
 `erreurs`, **sans les valeurs reçues** ; une erreur interne (500) n'a que l'identifiant, l'heure, la
 latence et la version. `/health`, `/docs` et les autres routes ne sont pas enregistrées.
 
-**Volume** : une demande occupe environ 6 Ko dans la base (PostgreSQL compresse le JSON), contre
-20 Ko en texte. 1 Go représente donc environ **150 000 requêtes**.
+**Volume** : le JSON des 535 variables occupe environ 6 Ko (PostgreSQL le compresse), contre 20 Ko
+en texte. Avec les autres colonnes et l'index, la table mesurée en production occupe 15 Mo pour
+2 006 requêtes, soit environ 7,7 Ko par requête : 1 Go représente donc environ **135 000 requêtes**.
 
 ### Protection des données (RGPD)
 
@@ -738,6 +740,8 @@ et le job « Image Docker » sont verts (voir [Stratégie de branches](#stratég
 
 ## Preuves en images
 
+### Le déploiement et l'API en ligne
+
 Captures prises le 22 décembre 2026, après la fusion de la pull request n°11. Les pages publiques
 ont été capturées **en visiteur non connecté**, c'est-à-dire telles que tout le monde les voit ;
 les captures 03 et 06 montrent des pages réservées au propriétaire du dépôt et du service.
@@ -755,6 +759,26 @@ les captures 03 et 06 montrent des pages réservées au propriétaire du dépôt
 | 07 | [Swagger en ligne : crédit accordé](rapports/captures/etape2_07_swagger_accorde.png) | Réponse 200 de l'API en ligne : score 0,325986385345459, décision `accorde` |
 | 08 | [Swagger en ligne : demande invalide](rapports/captures/etape2_08_swagger_invalide.png) | Réponse 422 : chaque champ en cause, avec la règle non respectée et la valeur reçue |
 | 09 | [`/health` en ligne](rapports/captures/etape2_09_health.png) | L'API annonce le commit du code en service : `9ddb5d8` |
+
+### Le stockage des données de production
+
+Captures prises le 24 décembre 2026 dans la console de Neon (pages réservées au propriétaire de la
+base), après les deux périodes de trafic simulé et le déploiement de la pull request n°16. Les
+images ont seulement été recadrées (barres du navigateur, infobulle) ; sur la capture 01, un bandeau
+promotionnel de la console a été flouté.
+
+![Bilan de la table predictions en SQL : 1 973 prédictions réussies, 33 refus, 15 Mo](rapports/captures/etape3_05_resultat_sql.png)
+
+| N° | Capture | Ce qu'elle montre |
+|---|---|---|
+| 01 | [Projet Neon](rapports/captures/etape3_01_neon_projet.png) | La base PostgreSQL en offre gratuite, dans la région AWS Europe Central 1 (Francfort) ; la branche de production n'expire pas (*Expires: Never*) |
+| 02 | [Structure de la table](rapports/captures/etape3_02_table_structure.png) | Les 11 colonnes de `predictions`, leurs types (`uuid`, `timestamptz`, `jsonb`…) et la clé primaire |
+| 03 | [Contenu de la table](rapports/captures/etape3_03_table_donnees.png) | De vraies lignes : identifiant, heure, statut, latence, temps d'inférence, score. La colonne `entrees` (les 535 variables) est volontairement hors cadre |
+| 04 | [Requête de bilan](rapports/captures/etape3_04_requete_sql.png) | La requête SQL exécutée dans la console, et le début de ses résultats |
+| 05 | [Résultat complet](rapports/captures/etape3_05_resultat_sql.png) | 1 973 prédictions réussies (200) et 33 refus (422), soit 2 006 requêtes, du 23 décembre 16 h 25 au 24 décembre 13 h 15 (UTC) ; latence moyenne de 436 ms ; score moyen de 0,396 ; **15 Mo** pour toute la table |
+
+Le compteur « 2 rows » affiché par la console en haut des captures 02 et 03 ne correspond pas au
+nombre de lignes : le décompte exact est celui de la requête (captures 04 et 05).
 
 ---
 
